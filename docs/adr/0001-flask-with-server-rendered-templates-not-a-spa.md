@@ -23,9 +23,8 @@ for.
 Python was the natural language choice: it's the author's language of
 choice, and it's also where the imaging stack already in use
 (`tifffile`, `numpy`, `Pillow`) lives natively. Between Python web
-frameworks, the design doc explicitly left "Flask vs FastAPI (or similar)"
-open, since the only hard requirement was no app-owned database — either
-would satisfy that.
+frameworks, the only hard requirement is no app-owned database — Flask
+and FastAPI (or similar) both satisfy that equally.
 
 ## Decision
 

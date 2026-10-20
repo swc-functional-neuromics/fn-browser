@@ -116,3 +116,67 @@ def test_unsafe_default_name_rejected(tmp_path):
 
     with pytest.raises(ValueError):
         load_config(config_path)
+
+
+def test_dot_and_dotdot_explicit_names_rejected(tmp_path, experiment_root):
+    for bad_name in [".", ".."]:
+        config_path = write_config(
+            tmp_path,
+            {"experiments": [{"name": bad_name, "path": str(experiment_root)}]},
+        )
+
+        with pytest.raises(ValueError):
+            load_config(config_path)
+
+
+def test_dotdot_path_segment_is_normalized_before_naming(tmp_path):
+    (tmp_path / "exp-a").mkdir()
+    dotdot_path = tmp_path / "exp-a" / ".."
+    config_path = write_config(
+        tmp_path, {"experiments": [{"path": str(dotdot_path)}]}
+    )
+
+    experiments = load_config(config_path)
+
+    assert experiments[0].path == tmp_path
+    assert experiments[0].name == tmp_path.name
+
+
+def test_relative_and_absolute_symlink_get_same_name(tmp_path):
+    (tmp_path / "real-exp").mkdir()
+    link = tmp_path / "link-exp"
+    link.symlink_to(tmp_path / "real-exp")
+
+    absolute_config = write_config(
+        tmp_path, {"experiments": [{"path": str(link)}]}
+    )
+    absolute_name = load_config(absolute_config)[0].name
+
+    (tmp_path / "config-dir").mkdir()
+    relative_config = write_config(
+        tmp_path / "config-dir",
+        {"experiments": [{"path": "../link-exp"}]},
+    )
+    relative_name = load_config(relative_config)[0].name
+
+    assert absolute_name == relative_name == "link-exp"
+
+
+def test_config_read_as_utf8_regardless_of_default_encoding(tmp_path, monkeypatch):
+    import io
+
+    monkeypatch.setattr(
+        io, "text_encoding", lambda encoding, stacklevel=2: encoding or "ascii"
+    )
+    unicode_path = tmp_path / "café"
+    config_path = tmp_path / "experiments.json"
+    config_path.write_bytes(
+        json.dumps(
+            {"experiments": [{"name": "cafe", "path": str(unicode_path)}]},
+            ensure_ascii=False,
+        ).encode("utf-8")
+    )
+
+    experiments = load_config(config_path)
+
+    assert experiments[0].path == unicode_path
