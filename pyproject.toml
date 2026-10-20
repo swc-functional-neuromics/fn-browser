@@ -7,9 +7,15 @@ name = "brain-browser"
 version = "0.1.0"
 requires-python = ">=3.11"
 dependencies = [
+    "flask",
+    "tifffile",
+    "numpy",
+    "pillow",
+    "markdown",
 ]
 
 [project.optional-dependencies]
+dev = ["pytest"]
 
 [tool.setuptools.packages.find]
 include = ["brain_browser*"]
