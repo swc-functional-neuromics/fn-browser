@@ -1,0 +1,6 @@
+{
+  "experiments": [
+    {"name": "example-experiment", "path": "example-experiment"},
+    {"name": "other-experiment", "path": "/path/to/other-experiment-root"}
+  ]
+}

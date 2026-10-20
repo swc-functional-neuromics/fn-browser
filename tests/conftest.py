@@ -1,0 +1,41 @@
+from pathlib import Path
+
+import numpy as np
+import pytest
+import tifffile
+
+
+@pytest.fixture
+def experiment_root(tmp_path: Path) -> Path:
+    root = tmp_path
+
+    z_stack = root / "derivatives/sub-001_id-A/ses-01/funcimg/z-stack"
+    z_stack.mkdir(parents=True)
+    green = np.arange(5 * 8 * 6, dtype=np.int16).reshape(5, 8, 6)
+    red = np.zeros((5, 8, 6), dtype=np.int16)
+    tifffile.imwrite(z_stack / "green.tiff", green)
+    tifffile.imwrite(z_stack / "red.tiff", red)
+    (z_stack / "log.txt").write_text(
+        "3184a102002a5843043f837fac6d9f04d717cddf"
+    )
+    old = z_stack / "old"
+    old.mkdir()
+    tifffile.imwrite(old / "x.tiff", green)
+
+    (root / "derivatives/sub-001_id-A/.DS_Store").write_bytes(b"")
+
+    (root / "derivatives/sub-002_id-B/ses-01/funcimg/z-stack").mkdir(
+        parents=True
+    )
+
+    (root / "derivatives/misc").mkdir(parents=True)
+
+    rawdata_funcimg = root / "rawdata/sub-001_id-A/ses-01/funcimg"
+    rawdata_funcimg.mkdir(parents=True)
+    (rawdata_funcimg / "z-stack parameters.md").write_text(
+        "**Stack parameters:**\n\n* Z-step: 2um"
+    )
+
+    (root / "rawdata/sub-003_id-C/ses-01/funcimg").mkdir(parents=True)
+
+    return root
