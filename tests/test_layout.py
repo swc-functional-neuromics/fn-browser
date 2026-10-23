@@ -1,0 +1,104 @@
+from pathlib import Path
+
+from brain_browser.layout import (
+    Derivative,
+    find_derivative,
+    list_derivatives,
+    rawdata_sidecars,
+    unprocessed_sessions,
+)
+
+
+def test_lists_derivative_folders(experiment_root):
+    derivatives = list_derivatives(experiment_root)
+
+    assert [d.key for d in derivatives] == [
+        ("sub-001_id-A", "ses-01", "funcimg", "z-stack"),
+        ("sub-002_id-B", "ses-01", "funcimg", "z-stack"),
+    ]
+
+
+def test_channels_are_tiff_stems(experiment_root):
+    derivatives = {d.key: d for d in list_derivatives(experiment_root)}
+
+    sub_001 = derivatives[("sub-001_id-A", "ses-01", "funcimg", "z-stack")]
+    assert set(sub_001.channels()) == {"green", "red"}
+
+    sub_002 = derivatives[("sub-002_id-B", "ses-01", "funcimg", "z-stack")]
+    assert sub_002.channels() == {}
+
+
+def test_channels_sorted_by_stem(experiment_root):
+    derivatives = {d.key: d for d in list_derivatives(experiment_root)}
+    sub_001 = derivatives[("sub-001_id-A", "ses-01", "funcimg", "z-stack")]
+
+    assert list(sub_001.channels()) == ["green", "red"]
+
+
+def test_log_path(experiment_root):
+    derivatives = {d.key: d for d in list_derivatives(experiment_root)}
+
+    sub_001 = derivatives[("sub-001_id-A", "ses-01", "funcimg", "z-stack")]
+    assert sub_001.log_path() == sub_001.path / "log.txt"
+
+    sub_002 = derivatives[("sub-002_id-B", "ses-01", "funcimg", "z-stack")]
+    assert sub_002.log_path() is None
+
+
+def test_find_derivative_rejects_traversal(experiment_root):
+    assert (
+        find_derivative(experiment_root, "..", "ses-01", "funcimg", "z-stack")
+        is None
+    )
+    assert (
+        find_derivative(
+            experiment_root, "sub-001_id-A", "ses-01", "funcimg", "unknown"
+        )
+        is None
+    )
+
+
+def test_find_derivative_finds_a_real_one(experiment_root):
+    found = find_derivative(
+        experiment_root, "sub-001_id-A", "ses-01", "funcimg", "z-stack"
+    )
+
+    assert found is not None
+    assert found.key == ("sub-001_id-A", "ses-01", "funcimg", "z-stack")
+
+
+def test_dot_named_folder_excluded(experiment_root):
+    keys = [d.key for d in list_derivatives(experiment_root)]
+
+    assert (
+        "sub-001_id-A",
+        "ses-01",
+        "funcimg",
+        ".ipynb_checkpoints",
+    ) not in keys
+
+
+def test_unprocessed_sessions(experiment_root):
+    assert unprocessed_sessions(experiment_root) == [("sub-003_id-C", "ses-01")]
+
+
+def test_rawdata_sidecars(experiment_root):
+    sidecars = rawdata_sidecars(
+        experiment_root, "sub-001_id-A", "ses-01", "funcimg"
+    )
+
+    assert [p.name for p in sidecars] == ["z-stack parameters.md"]
+
+
+def test_rawdata_sidecars_missing_folder_returns_empty(experiment_root):
+    sidecars = rawdata_sidecars(
+        experiment_root, "sub-999_id-Z", "ses-01", "funcimg"
+    )
+
+    assert sidecars == []
+
+
+def test_missing_derivatives_dir(tmp_path):
+    (tmp_path / "rawdata").mkdir()
+
+    assert list_derivatives(tmp_path) == []

@@ -24,6 +24,14 @@ def experiment_root(tmp_path: Path) -> Path:
     nested.mkdir()
     tifffile.imwrite(nested / "x.tiff", green)
 
+    # A sibling of z-stack/ (not nested inside it) at the <name> level
+    # list_derivatives walks directly — this is what exercises its
+    # dot-name exclusion.
+    funcimg = root / "derivatives/sub-001_id-A/ses-01/funcimg"
+    dot_sibling = funcimg / ".ipynb_checkpoints"
+    dot_sibling.mkdir()
+    tifffile.imwrite(dot_sibling / "x.tiff", green)
+
     (root / "derivatives/sub-001_id-A/.DS_Store").write_bytes(b"")
 
     (root / "derivatives/sub-002_id-B/ses-01/funcimg/z-stack").mkdir(
