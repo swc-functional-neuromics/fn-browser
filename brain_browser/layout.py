@@ -75,8 +75,8 @@ def find_derivative(
     value like subject=".." could walk outside derivatives/ before any
     existence check ran. Matching against the already-validated listing
     means that can't happen - no value can match a key it was never
-    discovered under. The O(n) scan this implies is irrelevant at this
-    app's scale (see README/design notes)."""
+    discovered under. The O(n) scan this implies is fine at the expected
+    scale of dozens of derivatives per experiment root."""
     target = (subject, session, datatype, name)
     for derivative in list_derivatives(root):
         if derivative.key == target:

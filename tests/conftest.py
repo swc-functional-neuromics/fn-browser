@@ -27,6 +27,10 @@ def experiment_root(tmp_path: Path) -> Path:
     nested.mkdir()
     tifffile.imwrite(nested / "x.tiff", green)
 
+    # A directory that happens to be named like a TIFF — channels() must
+    # only count files, not anything matching the suffix.
+    (z_stack / "weird.tiff").mkdir()
+
     # A sibling of z-stack/ (not nested inside it) at the <name> level
     # list_derivatives walks directly — this is what exercises its
     # dot-name exclusion.
@@ -34,6 +38,15 @@ def experiment_root(tmp_path: Path) -> Path:
     dot_sibling = funcimg / ".ipynb_checkpoints"
     dot_sibling.mkdir()
     tifffile.imwrite(dot_sibling / "x.tiff", green)
+
+    # A plain file sitting where a <name> folder would be — list_derivatives
+    # must only count directories.
+    (funcimg / "not-a-folder.txt").write_bytes(b"")
+
+    # A dot-named <datatype> folder (one level up from the above) —
+    # proves the dot-exclusion applies there too, not just at <name>.
+    hidden_datatype = root / "derivatives/sub-001_id-A/ses-01/.hidden_datatype/x"
+    hidden_datatype.mkdir(parents=True)
 
     (root / "derivatives/sub-001_id-A/.DS_Store").write_bytes(b"")
 
@@ -43,12 +56,23 @@ def experiment_root(tmp_path: Path) -> Path:
 
     (root / "derivatives/misc").mkdir(parents=True)
 
+    # A plain file where a <session> folder would be — unprocessed_sessions
+    # must only count directories.
+    (root / "rawdata/sub-004_id-D").mkdir(parents=True)
+    (root / "rawdata/sub-004_id-D/ses-01").write_bytes(b"")
+
     rawdata_funcimg = root / "rawdata/sub-001_id-A/ses-01/funcimg"
     rawdata_funcimg.mkdir(parents=True)
     (rawdata_funcimg / "z-stack parameters.md").write_text(
         "**Stack parameters:**\n\n* Z-step: 2um"
     )
     (rawdata_funcimg / "._z-stack parameters.md").write_text("junk")
+    # A non-.md file, and a nested .md one level down — rawdata_sidecars
+    # must only count *.md files directly in the folder, not recurse.
+    (rawdata_funcimg / "readme.txt").write_text("not a sidecar")
+    nested_rawdata = rawdata_funcimg / "subdir"
+    nested_rawdata.mkdir()
+    (nested_rawdata / "nested.md").write_text("should not surface")
 
     (root / "rawdata/sub-003_id-C/ses-01/funcimg").mkdir(parents=True)
 
