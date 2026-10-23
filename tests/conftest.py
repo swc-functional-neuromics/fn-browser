@@ -15,6 +15,9 @@ def experiment_root(tmp_path: Path) -> Path:
     red = np.zeros((5, 8, 6), dtype=np.int16)
     tifffile.imwrite(z_stack / "green.tiff", green)
     tifffile.imwrite(z_stack / "red.tiff", red)
+    # macOS writes these when copying onto a non-Apple filesystem (e.g. a
+    # Ceph mount) — must never surface as a real channel.
+    tifffile.imwrite(z_stack / "._green.tiff", green)
     (z_stack / "log.txt").write_text(
         "3184a102002a5843043f837fac6d9f04d717cddf"
     )
@@ -45,6 +48,7 @@ def experiment_root(tmp_path: Path) -> Path:
     (rawdata_funcimg / "z-stack parameters.md").write_text(
         "**Stack parameters:**\n\n* Z-step: 2um"
     )
+    (rawdata_funcimg / "._z-stack parameters.md").write_text("junk")
 
     (root / "rawdata/sub-003_id-C/ses-01/funcimg").mkdir(parents=True)
 

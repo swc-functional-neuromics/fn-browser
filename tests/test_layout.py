@@ -58,6 +58,21 @@ def test_find_derivative_rejects_traversal(experiment_root):
     )
 
 
+def test_find_derivative_rejects_traversal_into_rawdata(experiment_root):
+    # A naive implementation that builds
+    # root/"derivatives"/subject/session/datatype/name directly would
+    # resolve this to root/rawdata/sub-001_id-A/ses-01, which is a real
+    # directory (just not a derivative) — proving the lookup only
+    # matches a real entry from list_derivatives, not any directory
+    # reachable via "..".
+    assert (
+        find_derivative(
+            experiment_root, "..", "rawdata", "sub-001_id-A", "ses-01"
+        )
+        is None
+    )
+
+
 def test_find_derivative_finds_a_real_one(experiment_root):
     found = find_derivative(
         experiment_root, "sub-001_id-A", "ses-01", "funcimg", "z-stack"
@@ -94,6 +109,17 @@ def test_rawdata_sidecars_missing_folder_returns_empty(experiment_root):
     sidecars = rawdata_sidecars(
         experiment_root, "sub-999_id-Z", "ses-01", "funcimg"
     )
+
+    assert sidecars == []
+
+
+def test_rawdata_sidecars_rejects_traversal(experiment_root):
+    # A naive implementation building root/"rawdata"/subject/session/
+    # datatype directly would resolve this to root itself, and could
+    # return files from well outside rawdata/.
+    (experiment_root / "secret.md").write_text("leak")
+
+    sidecars = rawdata_sidecars(experiment_root, "..", ".", ".")
 
     assert sidecars == []
 
