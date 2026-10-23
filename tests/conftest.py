@@ -18,9 +18,11 @@ def experiment_root(tmp_path: Path) -> Path:
     (z_stack / "log.txt").write_text(
         "3184a102002a5843043f837fac6d9f04d717cddf"
     )
-    old = z_stack / "old"
-    old.mkdir()
-    tifffile.imwrite(old / "x.tiff", green)
+    # A subdirectory of z-stack/ itself, proving channels() doesn't
+    # recurse — any file in here must never show up as a channel.
+    nested = z_stack / "not-a-channel"
+    nested.mkdir()
+    tifffile.imwrite(nested / "x.tiff", green)
 
     (root / "derivatives/sub-001_id-A/.DS_Store").write_bytes(b"")
 
