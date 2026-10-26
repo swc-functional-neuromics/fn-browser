@@ -1,5 +1,22 @@
 # Working on brain-browser
 
+## Sandbox Python environment: never `.venv` inside this directory
+
+The user works on this repo from their own Mac too, using their own
+Python tooling (`uv`) there, in the *same* directory a sandbox sees —
+this repo is mounted directly, not cloned, so there is exactly one
+`brain-browser/` and both sides see the same files. A `.venv/` created
+by a sandbox and a `.venv/` created by the user's own Mac tooling can't
+coexist at that path: whichever side runs `python -m venv .venv` (or
+`uv venv`) last silently overwrites the other's, and the result is
+often a venv whose Python binary belongs to the *other* OS/architecture
+and can't execute at all (this has already happened once).
+
+Create and use a venv **outside** this directory instead — e.g.
+`~/.venvs/brain-browser` in the sandbox's own home directory — and
+activate that. Never run `python -m venv .venv` or `uv venv` (no
+target directory) from inside `brain-browser/`.
+
 ## Before anything else: no collaborator names or local paths in git
 
 This repo may eventually be made public. Real collaborator names and the
