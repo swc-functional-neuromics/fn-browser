@@ -61,7 +61,17 @@ committed instead (e.g. `example-experiment`, `/path/to/experiment-root`).
   message would need a paragraph justifying why code is shaped a
   particular way, that reasoning belongs in a code comment instead —
   a comment sits next to the code for as long as it exists; a commit
-  message is read once in passing.
+  message is read once in passing. A function-level docstring
+  mentioning a reason doesn't cover it — if one specific line/check
+  within the function is the non-obvious part (e.g. why *this*
+  condition, why the return type is shaped this way), put a short
+  comment right there too, not just a summary once at the top.
+- **`match`/`case` over an `if ... elif ...` chain once there are more
+  than two control paths**, in general — not only when branching on a
+  tuple's shape/structure, though that case gets an extra win: a
+  sequence pattern destructures directly into named bindings, removing
+  manual indexing (`shape[0]`, `shape[1]`, ...), not just swapping the
+  branching syntax.
 - **Pragmatic about edge cases, not exhaustive.** This is a small local
   tool, not a hardened public service. Fix a demonstrated bug (a
   plausible real input triggers it); don't defend against a merely
