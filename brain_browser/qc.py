@@ -1,5 +1,6 @@
 import json
 import os
+import stat
 import tempfile
 from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime, timezone
@@ -100,7 +101,9 @@ def write_qc(folder: Path, verdict: str, notes: str) -> QCRecord:
     rather than left blocking saves forever - there's nothing to
     preserve from a file that can't be read. Writes to a temp file in
     the same folder, then `os.replace`, so a write interrupted partway
-    through never corrupts the original."""
+    through never corrupts the original. Also preserves the existing
+    file's permissions (see below) rather than narrowing them on every
+    save."""
     if verdict not in VERDICTS:
         raise ValueError(f"unknown verdict: {verdict!r} (must be one of {VERDICTS})")
 
@@ -127,12 +130,22 @@ def write_qc(folder: Path, verdict: str, notes: str) -> QCRecord:
     data.update(data.pop("extra"))
 
     path = folder / "qc.json"
+    try:
+        mode = stat.S_IMODE(path.stat().st_mode)
+    except FileNotFoundError:
+        mode = 0o644  # rw for us, r for everyone else - matches ADR 0006
+
     tmp = tempfile.NamedTemporaryFile(
         mode="w", dir=folder, suffix=".tmp", delete=False, encoding="utf-8"
     )
     try:
         json.dump(data, tmp, indent=2)
         tmp.close()
+        # NamedTemporaryFile always creates its file at 0600, regardless
+        # of the mode computed above - collaborators/other tools reading
+        # qc.json directly off shared storage (ADR 0006) would otherwise
+        # silently lose read access on the very first save.
+        os.chmod(tmp.name, mode)
         os.replace(tmp.name, path)
     finally:
         if os.path.exists(tmp.name):

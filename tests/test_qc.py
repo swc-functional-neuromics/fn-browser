@@ -1,4 +1,5 @@
 import json
+import os
 
 import pytest
 
@@ -123,6 +124,23 @@ def test_write_qc_output_format(tmp_path):
 
     assert "\n  " in text  # indented, not a single line
     assert list(data.keys())[:3] == ["verdict", "notes", "updated"]
+
+
+def test_write_preserves_existing_file_permissions(tmp_path):
+    path = tmp_path / "qc.json"
+    path.write_text("{}")
+    os.chmod(path, 0o664)
+
+    write_qc(tmp_path, "good", "")
+
+    assert path.stat().st_mode & 0o777 == 0o664
+
+
+def test_write_new_file_is_group_and_other_readable(tmp_path):
+    write_qc(tmp_path, "good", "")
+
+    mode = (tmp_path / "qc.json").stat().st_mode & 0o777
+    assert mode == 0o644  # not NamedTemporaryFile's much more restrictive 0600
 
 
 def test_status(experiment_root):
