@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>brain-browser</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header>
+    <nav>
+      {% for e in experiments %}
+        {% if e.available %}
+          <a href="/e/{{ e.name }}/">{{ e.name }}</a>
+        {% else %}
+          <span class="unavailable">{{ e.name }} (unavailable)</span>
+        {% endif %}
+      {% endfor %}
+    </nav>
+  </header>
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

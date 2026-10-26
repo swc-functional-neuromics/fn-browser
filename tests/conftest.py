@@ -1,8 +1,11 @@
+import json
 from pathlib import Path
 
 import numpy as np
 import pytest
 import tifffile
+
+from brain_browser.app import create_app
 
 
 @pytest.fixture
@@ -77,3 +80,21 @@ def experiment_root(tmp_path: Path) -> Path:
     (root / "rawdata/sub-003_id-C/ses-01/funcimg").mkdir(parents=True)
 
     return root
+
+
+@pytest.fixture
+def client(tmp_path, experiment_root):
+    config_path = tmp_path / "experiments.json"
+    config_path.write_text(
+        json.dumps(
+            {
+                "experiments": [
+                    {"name": "exp", "path": str(experiment_root)},
+                    {"name": "gone", "path": str(tmp_path / "does-not-exist")},
+                ]
+            }
+        )
+    )
+    app = create_app(config_path)
+    app.config["TESTING"] = True
+    return app.test_client()

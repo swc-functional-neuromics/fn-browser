@@ -1,0 +1,42 @@
+body {
+  font-family: system-ui, sans-serif;
+  margin: 2rem;
+  color: #1a1a1a;
+}
+
+header nav a {
+  margin-right: 1rem;
+}
+
+header nav .unavailable {
+  margin-right: 1rem;
+  color: #888;
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+th,
+td {
+  text-align: left;
+  padding: 0.3rem 0.6rem;
+  border-bottom: 1px solid #ddd;
+}
+
+.grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.grid .card {
+  border: 1px solid #ddd;
+  padding: 0.5rem;
+  width: 160px;
+}
+
+.grid .card img {
+  max-width: 100%;
+}
