@@ -155,3 +155,19 @@ def test_sidecar_html_escaped(client, experiment_root):
     response = client.get(REVIEW_URL)
 
     assert "<script>" not in response.get_data(as_text=True)
+
+
+def test_sidecar_markdown_link_injection_stripped(client, experiment_root):
+    # This link has no literal `<`/`>` in the source - Markdown itself
+    # generates the <a> tag from `[...](...)`  syntax, so an escaping
+    # pass over the source text alone wouldn't catch it.
+    sidecar = (
+        experiment_root
+        / "rawdata/sub-001_id-A/ses-01/funcimg/z-stack parameters.md"
+    )
+    sidecar.write_text("[click here](javascript:alert(1))")
+
+    html = client.get(REVIEW_URL).get_data(as_text=True)
+
+    assert "javascript:" not in html
+    assert "click here" in html  # the link text itself is still shown

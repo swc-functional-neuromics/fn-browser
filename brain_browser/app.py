@@ -3,6 +3,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 import markdown
+import nh3
 from flask import (
     Flask,
     Response,
@@ -35,18 +36,18 @@ def _find_commit_hash_in_log(log_path: Path) -> str | None:
 
 
 def _render_sidecar(path: Path) -> str:
-    """Markdown-rendered sidecar text, with `<`/`>` replaced by HTML
-    entities first - the sidecar is freeform prose someone wrote, not
-    trusted markup, so literal HTML/script tags in the source text
-    can't survive. This doesn't close every injection route: Markdown's
-    own link syntax (e.g. `[text](javascript:...)`) generates a real
-    `<a href="...">` *after* this escaping runs, so a crafted link
-    could still carry a `javascript:` URI. Accepted as a low-severity
-    gap rather than fully sanitized - whoever could write a sidecar
-    like that already has filesystem write access to the data."""
+    """Markdown-rendered sidecar text, sanitized against an HTML
+    allowlist - the sidecar is freeform prose someone wrote, not
+    trusted markup. Sanitizing the *rendered* output, rather than
+    escaping `<`/`>` in the source text first, is what catches both a
+    literal `<script>` typed into the source and a `javascript:` URI
+    smuggled in through Markdown's own link syntax (`[text](javascript:...)`),
+    since the latter has no angle brackets in the source for an
+    escaping pass to find - the `<a href="...">` tag only exists after
+    Markdown generates it."""
     text = path.read_text(encoding="utf-8", errors="replace")
-    text = text.replace("<", "&lt;").replace(">", "&gt;")
-    return markdown.markdown(text)
+    html = markdown.markdown(text)
+    return nh3.clean(html)
 
 
 def create_app(config_path: Path) -> Flask:

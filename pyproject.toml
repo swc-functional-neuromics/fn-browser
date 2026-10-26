@@ -12,6 +12,7 @@ dependencies = [
     "numpy",
     "pillow",
     "markdown",
+    "nh3",
 ]
 
 [project.optional-dependencies]
