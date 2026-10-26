@@ -1,0 +1,163 @@
+import json
+
+import pytest
+
+from brain_browser.layout import list_derivatives
+from brain_browser.qc import (
+    VERDICTS,
+    InvalidFieldError,
+    QCReadError,
+    QCRecord,
+    Verdict,
+    read_qc,
+    status,
+    write_qc,
+)
+
+
+def test_missing_qc_is_unreviewed(tmp_path):
+    record = read_qc(tmp_path)
+
+    assert record == QCRecord()
+    assert record.verdict == "unreviewed"
+
+
+def test_write_then_read_roundtrip(tmp_path):
+    write_qc(tmp_path, "good", "looks clean")
+
+    record = read_qc(tmp_path)
+
+    assert record.verdict == "good"
+    assert record.notes == "looks clean"
+    assert record.updated is not None
+
+
+def test_write_rejects_unknown_verdict(tmp_path):
+    with pytest.raises(ValueError):
+        write_qc(tmp_path, "excellent", "")
+
+
+def test_corrupt_qc_raises_read_error(tmp_path):
+    (tmp_path / "qc.json").write_text("{not json")
+
+    with pytest.raises(QCReadError):
+        read_qc(tmp_path)
+
+
+def test_write_preserves_hand_added_keys(tmp_path):
+    (tmp_path / "qc.json").write_text(
+        json.dumps({"verdict": "good", "reviewer": "AB"})
+    )
+
+    write_qc(tmp_path, "bad", "actually not great")
+
+    data = json.loads((tmp_path / "qc.json").read_text())
+    assert data["reviewer"] == "AB"
+    assert data["verdict"] == "bad"
+
+
+def test_interrupted_write_leaves_original_intact(tmp_path, monkeypatch):
+    original = json.dumps({"verdict": "good", "notes": "fine", "updated": None})
+    (tmp_path / "qc.json").write_text(original)
+
+    def boom(*args, **kwargs):
+        raise OSError("disk went away")
+
+    monkeypatch.setattr("os.replace", boom)
+
+    with pytest.raises(OSError):
+        write_qc(tmp_path, "bad", "oh no")
+
+    assert (tmp_path / "qc.json").read_text() == original
+    assert list(tmp_path.glob("*.tmp")) == []
+
+
+def test_write_over_corrupt_file_succeeds_with_empty_extra(tmp_path):
+    (tmp_path / "qc.json").write_text("{not json")
+
+    record = write_qc(tmp_path, "good", "overwriting junk")
+
+    assert record.extra == {}
+    assert read_qc(tmp_path).verdict == "good"
+
+
+def test_non_object_json_raises_read_error(tmp_path):
+    (tmp_path / "qc.json").write_text(json.dumps([1, 2, 3]))
+
+    with pytest.raises(QCReadError):
+        read_qc(tmp_path)
+
+
+def test_unrecognized_verdict_raises_invalid_field_error(tmp_path):
+    (tmp_path / "qc.json").write_text(json.dumps({"verdict": "godo"}))
+
+    with pytest.raises(InvalidFieldError):
+        read_qc(tmp_path)
+
+
+def test_non_string_notes_raises_invalid_field_error(tmp_path):
+    (tmp_path / "qc.json").write_text(json.dumps({"notes": 123}))
+
+    with pytest.raises(InvalidFieldError):
+        read_qc(tmp_path)
+
+
+def test_invalid_field_error_is_a_qc_read_error(tmp_path):
+    # status() only ever catches QCReadError, so an unrecognized verdict
+    # must still be caught there without special-casing - this is what
+    # makes that true.
+    assert issubclass(InvalidFieldError, QCReadError)
+
+
+def test_write_qc_timestamp_is_utc(tmp_path):
+    record = write_qc(tmp_path, "good", "")
+
+    assert record.updated.endswith("+00:00")
+
+
+def test_write_qc_output_format(tmp_path):
+    write_qc(tmp_path, "good", "notes here")
+
+    text = (tmp_path / "qc.json").read_text()
+    data = json.loads(text)
+
+    assert "\n  " in text  # indented, not a single line
+    assert list(data.keys())[:3] == ["verdict", "notes", "updated"]
+
+
+def test_status(experiment_root):
+    derivatives = {d.key: d for d in list_derivatives(experiment_root)}
+    sub_001 = derivatives[("sub-001_id-A", "ses-01", "funcimg", "z-stack")]
+    sub_002 = derivatives[("sub-002_id-B", "ses-01", "funcimg", "z-stack")]
+
+    assert status(sub_002) == "no-output"
+    assert status(sub_001) == "unreviewed"
+
+    write_qc(sub_001.path, "good", "")
+    assert status(sub_001) == "good"
+
+    (sub_001.path / "qc.json").write_text("{not json")
+    assert status(sub_001) == "qc-unreadable"
+
+
+def test_status_no_output_takes_priority_over_qc_unreadable(experiment_root):
+    derivatives = {d.key: d for d in list_derivatives(experiment_root)}
+    sub_002 = derivatives[("sub-002_id-B", "ses-01", "funcimg", "z-stack")]
+
+    (sub_002.path / "qc.json").write_text("{not json")
+
+    assert status(sub_002) == "no-output"
+
+
+def test_status_qc_unreadable_for_unrecognized_verdict(experiment_root):
+    derivatives = {d.key: d for d in list_derivatives(experiment_root)}
+    sub_001 = derivatives[("sub-001_id-A", "ses-01", "funcimg", "z-stack")]
+
+    (sub_001.path / "qc.json").write_text(json.dumps({"verdict": "godo"}))
+
+    assert status(sub_001) == "qc-unreadable"
+
+
+def test_verdicts_tuple():
+    assert VERDICTS == (Verdict.UNREVIEWED, Verdict.GOOD, Verdict.BAD)
+    assert VERDICTS == ("unreviewed", "good", "bad")
