@@ -17,4 +17,25 @@ of file back; there's no database.
 
 ## Installation and usage
 
-_Coming in a later task, once the app can actually run._
+```
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e .
+```
+
+Copy `experiments.example.json` to `experiments.json` and point it at
+one or more experiment directories (absolute paths, or relative to
+`experiments.json` itself):
+
+```
+cp experiments.example.json experiments.json
+```
+
+Then run it:
+
+```
+python -m brain_browser
+```
+
+and open http://127.0.0.1:5000/. `--config`, `--host`, and `--port`
+override the defaults.
