@@ -39,3 +39,16 @@ python -m brain_browser
 
 and open http://127.0.0.1:5000/. `--config`, `--host`, and `--port`
 override the defaults.
+
+The app has no authentication and makes no attempt to verify where a
+request came from, so saving a verdict is protected only by whether a
+request reaches this process at all — not by who's asking. Staying on
+the `127.0.0.1` default doesn't fully solve that either: a malicious
+page loaded in the same browser you use to run the app could still
+submit a hidden form to it (a CSRF attack), regardless of binding.
+Passing `--host 0.0.0.0` (or anything else reachable beyond localhost)
+makes it meaningfully worse, since it also allows a direct request
+from any other machine that can route to that address — no browser or
+user action required at all — which is a real risk on a shared or
+public network (office WiFi, a conference, a cafe) where you don't
+know or trust everyone else on it.
