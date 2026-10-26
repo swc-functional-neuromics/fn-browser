@@ -1,0 +1,157 @@
+import json
+import re
+
+import numpy as np
+import tifffile
+
+from brain_browser.app import create_app
+from brain_browser.qc import read_qc
+
+REVIEW_URL = "/e/exp/sub-001_id-A/ses-01/funcimg/z-stack/"
+NEXT_REVIEW_URL = "/e/exp/sub-002_id-B/ses-01/funcimg/z-stack/"
+
+
+def _nav_hrefs(html: str) -> list[str]:
+    nav = re.search(r'<nav class="prev-next">(.*?)</nav>', html, re.S).group(1)
+    return re.findall(r'href="([^"]+)"', nav)
+
+
+def test_review_page_renders(client):
+    response = client.get(REVIEW_URL)
+
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert "green" in html
+    assert "red" in html
+    assert "Z-step: 2um" in html  # the rendered sidecar
+    assert "Commit: 3184a102002a5843043f837fac6d9f04d717cddf" in html
+    assert "<pre>" in html
+
+    # 5 slices per channel -> slider max is 4 (0-indexed)
+    slider = re.search(r'id="slice-slider"[^>]*max="(\d+)"', html)
+    assert slider and slider.group(1) == "4"
+
+
+def test_prev_next_links(client):
+    first_hrefs = _nav_hrefs(client.get(REVIEW_URL).get_data(as_text=True))
+    assert first_hrefs == [NEXT_REVIEW_URL]  # first derivative: no prev
+
+    second_hrefs = _nav_hrefs(client.get(NEXT_REVIEW_URL).get_data(as_text=True))
+    assert second_hrefs == [REVIEW_URL]  # last derivative: no next
+
+
+def test_slice_png_ok(client):
+    response = client.get(REVIEW_URL + "slice/green/2.png")
+
+    assert response.status_code == 200
+    assert response.mimetype == "image/png"
+
+
+def test_slice_out_of_range_404(client):
+    response = client.get(REVIEW_URL + "slice/green/5.png")
+
+    assert response.status_code == 404
+
+
+def test_unknown_channel_404(client):
+    response = client.get(REVIEW_URL + "slice/blue/0.png")
+
+    assert response.status_code == 404
+
+
+def test_traversal_404(client):
+    assert (
+        client.get("/e/exp/../ses-01/funcimg/z-stack/").status_code == 404
+    )
+    assert (
+        client.get(
+            "/e/exp/sub-001_id-A/ses-01/funcimg/nonexistent/"
+        ).status_code
+        == 404
+    )
+    # name=".." naively joined onto .../funcimg/ resolves to the real
+    # ses-01/ directory - find_derivative must reject it because ".." is
+    # not a <name> in its own discovered listing, not merely because
+    # nothing exists there.
+    assert (
+        client.get(
+            "/e/exp/sub-001_id-A/ses-01/funcimg/../"
+        ).status_code
+        == 404
+    )
+
+
+def test_unsupported_channel_shows_message(tmp_path):
+    z_stack = tmp_path / "derivatives/sub-001_id-A/ses-01/funcimg/z-stack"
+    z_stack.mkdir(parents=True)
+    tifffile.imwrite(
+        z_stack / "bad.tiff",
+        np.zeros((2, 3, 8, 6), dtype=np.int16),
+        photometric="minisblack",
+    )
+
+    config_path = tmp_path / "experiments.json"
+    config_path.write_text(
+        json.dumps({"experiments": [{"name": "exp", "path": str(tmp_path)}]})
+    )
+    client = create_app(config_path).test_client()
+
+    response = client.get(
+        "/e/exp/sub-001_id-A/ses-01/funcimg/z-stack/"
+    )
+    assert response.status_code == 200
+    assert "cannot display" in response.get_data(as_text=True)
+
+    response = client.get(
+        "/e/exp/sub-001_id-A/ses-01/funcimg/z-stack/slice/bad/0.png"
+    )
+    assert response.status_code == 422
+
+
+def test_save_verdict(client, experiment_root):
+    response = client.post(
+        REVIEW_URL + "qc", data={"verdict": "bad", "notes": "blur 40-60"}
+    )
+
+    assert response.status_code == 303
+
+    record = read_qc(
+        experiment_root
+        / "derivatives/sub-001_id-A/ses-01/funcimg/z-stack"
+    )
+    assert record.verdict == "bad"
+    assert record.notes == "blur 40-60"
+
+    overview_html = client.get("/e/exp/").get_data(as_text=True)
+    assert "bad" in overview_html
+
+
+def test_save_invalid_verdict_400(client):
+    response = client.post(
+        REVIEW_URL + "qc", data={"verdict": "excellent", "notes": ""}
+    )
+
+    assert response.status_code == 400
+
+
+def test_no_output_derivative_page(client):
+    response = client.get(
+        "/e/exp/sub-002_id-B/ses-01/funcimg/z-stack/"
+    )
+
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert "no-output" in html
+    assert '<form' in html
+
+
+def test_sidecar_html_escaped(client, experiment_root):
+    sidecar = (
+        experiment_root
+        / "rawdata/sub-001_id-A/ses-01/funcimg/z-stack parameters.md"
+    )
+    sidecar.write_text("<script>x</script>")
+
+    response = client.get(REVIEW_URL)
+
+    assert "<script>" not in response.get_data(as_text=True)

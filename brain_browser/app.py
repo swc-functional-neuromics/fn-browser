@@ -2,22 +2,51 @@ from collections import Counter
 from pathlib import Path
 from urllib.parse import quote
 
-from flask import Flask, Response, abort, current_app, redirect, render_template, request
+import markdown
+from flask import (
+    Flask,
+    Response,
+    abort,
+    current_app,
+    redirect,
+    render_template,
+    request,
+)
 
 from brain_browser.config import load_config
 from brain_browser.imaging import UnsupportedStack, slice_png, stack_info
-from brain_browser.layout import Derivative, find_derivative, list_derivatives
-from brain_browser.logs import find_commit_hash
-from brain_browser.qc import QCReadError, read_qc, status
+from brain_browser.layout import Derivative, find_derivative, list_derivatives, rawdata_sidecars
+from brain_browser.logs import find_commit_hash, read_log
+from brain_browser.qc import VERDICTS, QCReadError, QCRecord, read_qc, status, write_qc
 
 
 def derivative_url(exp: str, d: Derivative) -> str:
-    """The URL this app links to for one derivative's own review page.
-    No route matches this path yet - it's defined here first so the
-    overview can link to it, and so that whatever route eventually
-    handles it can register against this exact same pattern."""
+    """The URL this app links to for one derivative's own review page."""
     segments = (exp, d.subject, d.session, d.datatype, d.name)
     return "/e/" + "/".join(quote(s, safe="") for s in segments) + "/"
+
+
+def _find_commit_hash_in_log(log_path: Path) -> str | None:
+    """Searches the full log, not read_log's truncated display text -
+    the hash is usually near the top of the log, which read_log's "last
+    max_lines" truncation would otherwise cut away on a long log."""
+    full_text = log_path.read_bytes().decode(errors="replace")
+    return find_commit_hash(full_text)
+
+
+def _render_sidecar(path: Path) -> str:
+    """Markdown-rendered sidecar text, with `<`/`>` replaced by HTML
+    entities first - the sidecar is freeform prose someone wrote, not
+    trusted markup, so literal HTML/script tags in the source text
+    can't survive. This doesn't close every injection route: Markdown's
+    own link syntax (e.g. `[text](javascript:...)`) generates a real
+    `<a href="...">` *after* this escaping runs, so a crafted link
+    could still carry a `javascript:` URI. Accepted as a low-severity
+    gap rather than fully sanitized - whoever could write a sidecar
+    like that already has filesystem write access to the data."""
+    text = path.read_text(encoding="utf-8", errors="replace")
+    text = text.replace("<", "&lt;").replace(">", "&gt;")
+    return markdown.markdown(text)
 
 
 def create_app(config_path: Path) -> Flask:
@@ -27,6 +56,25 @@ def create_app(config_path: Path) -> Flask:
     @app.context_processor
     def inject_experiments():
         return {"experiments": current_app.config["EXPERIMENTS"].values()}
+
+    def _get_available_experiment(exp):
+        experiment = current_app.config["EXPERIMENTS"].get(exp)
+        if experiment is None or not experiment.available:
+            abort(404)
+        return experiment
+
+    def _get_derivative(exp, subject, session, datatype, name):
+        """Experiment + Derivative for a set of URL segments, or 404 -
+        shared by every route below that takes these same five
+        segments, so the 404 behavior only has to be right in one
+        place."""
+        experiment = _get_available_experiment(exp)
+        derivative = find_derivative(
+            experiment.path, subject, session, datatype, name
+        )
+        if derivative is None:
+            abort(404)
+        return experiment, derivative
 
     @app.route("/")
     def index():
@@ -65,12 +113,7 @@ def create_app(config_path: Path) -> Flask:
             commit_hash = None
             log_path = d.log_path()
             if log_path is not None:
-                # Search the full log, not read_log's truncated display
-                # text - the hash is usually near the top of the log,
-                # which read_log's "last max_lines" truncation would
-                # otherwise cut away on a long log.
-                full_text = log_path.read_bytes().decode(errors="replace")
-                commit_hash = find_commit_hash(full_text)
+                commit_hash = _find_commit_hash_in_log(log_path)
 
             channels = d.channels()
             first_channel = next(iter(channels), None)
@@ -103,13 +146,7 @@ def create_app(config_path: Path) -> Flask:
         "/e/<exp>/<subject>/<session>/<datatype>/<name>/thumb/<channel>.png"
     )
     def thumb(exp, subject, session, datatype, name, channel):
-        experiment = _get_available_experiment(exp)
-
-        derivative = find_derivative(
-            experiment.path, subject, session, datatype, name
-        )
-        if derivative is None:
-            abort(404)
+        _, derivative = _get_derivative(exp, subject, session, datatype, name)
 
         channels = derivative.channels()
         if channel not in channels:
@@ -123,10 +160,113 @@ def create_app(config_path: Path) -> Flask:
 
         return Response(png, mimetype="image/png")
 
-    def _get_available_experiment(exp):
-        experiment = current_app.config["EXPERIMENTS"].get(exp)
-        if experiment is None or not experiment.available:
+    @app.route("/e/<exp>/<subject>/<session>/<datatype>/<name>/")
+    def review(exp, subject, session, datatype, name):
+        experiment, derivative = _get_derivative(
+            exp, subject, session, datatype, name
+        )
+        review_url = derivative_url(exp, derivative)
+
+        derivatives = list_derivatives(experiment.path)
+        keys = [d.key for d in derivatives]
+        idx = keys.index(derivative.key)
+        prev_url = derivative_url(exp, derivatives[idx - 1]) if idx > 0 else None
+        next_url = (
+            derivative_url(exp, derivatives[idx + 1])
+            if idx < len(derivatives) - 1
+            else None
+        )
+
+        channel_info = []
+        max_slices = 0
+        for channel_name, path in derivative.channels().items():
+            try:
+                info = stack_info(path)
+            except UnsupportedStack as e:
+                channel_info.append(
+                    {"name": channel_name, "n_slices": 0, "error": str(e)}
+                )
+                continue
+            max_slices = max(max_slices, info.n_slices)
+            channel_info.append(
+                {
+                    "name": channel_name,
+                    "n_slices": info.n_slices,
+                    "error": None,
+                    "slice_base": f"{review_url}slice/{quote(channel_name, safe='')}/",
+                }
+            )
+
+        sidecars_html = [
+            _render_sidecar(p)
+            for p in rawdata_sidecars(experiment.path, subject, session, datatype)
+        ]
+
+        log_path = derivative.log_path()
+        commit_hash = _find_commit_hash_in_log(log_path) if log_path else None
+        log_text = read_log(log_path) if log_path else None
+
+        try:
+            record = read_qc(derivative.path)
+            qc_unreadable = False
+        except QCReadError:
+            record = QCRecord()
+            qc_unreadable = True
+
+        return render_template(
+            "review.html",
+            derivative=derivative,
+            review_url=review_url,
+            prev_url=prev_url,
+            next_url=next_url,
+            channel_info=channel_info,
+            max_slices=max_slices,
+            sidecars_html=sidecars_html,
+            commit_hash=commit_hash,
+            log_text=log_text,
+            record=record,
+            qc_unreadable=qc_unreadable,
+            verdicts=VERDICTS,
+            status=status(derivative),
+        )
+
+    @app.route(
+        "/e/<exp>/<subject>/<session>/<datatype>/<name>/slice/<channel>/<int:index>.png"
+    )
+    def slice_image(exp, subject, session, datatype, name, channel, index):
+        _, derivative = _get_derivative(exp, subject, session, datatype, name)
+
+        channels = derivative.channels()
+        if channel not in channels:
             abort(404)
-        return experiment
+
+        try:
+            # stack_info validates the file's overall shape; slice_png
+            # alone wouldn't catch an unsupported shape - it reads
+            # whatever page is at `index` regardless of whether the
+            # stack as a whole makes sense.
+            stack_info(channels[channel])
+            png = slice_png(channels[channel], index)
+        except IndexError:
+            abort(404)
+        except UnsupportedStack as e:
+            return Response(str(e), status=422, mimetype="text/plain")
+
+        return Response(png, mimetype="image/png")
+
+    @app.route(
+        "/e/<exp>/<subject>/<session>/<datatype>/<name>/qc", methods=["POST"]
+    )
+    def save_qc(exp, subject, session, datatype, name):
+        _, derivative = _get_derivative(exp, subject, session, datatype, name)
+
+        verdict = request.form.get("verdict", "")
+        notes = request.form.get("notes", "")
+        try:
+            write_qc(derivative.path, verdict, notes)
+        except ValueError:
+            abort(400)
+
+        return redirect(derivative_url(exp, derivative), code=303)
 
     return app

@@ -40,3 +40,26 @@ td {
 .grid .card img {
   max-width: 100%;
 }
+
+.viewer .channels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.viewer .channel-panel {
+  flex: 1 1 0;
+  min-width: 250px;
+}
+
+.viewer .channel-panel img {
+  max-width: 100%;
+}
+
+.slice-control {
+  width: 100%;
+}
+
+.slice-control input[type="range"] {
+  width: 80%;
+}
