@@ -38,6 +38,11 @@ committed instead (e.g. `example-experiment`, `/path/to/experiment-root`).
   implementation mechanics behind it — those belong in the code's own
   comments/docstrings (see Coding style below), and restating them in
   the message is redundant with what a reader of the diff already sees.
+- If drafting a commit message turns into writing a per-function
+  explanation (what this function does, why it's shaped this way),
+  that's a sign the explanation belongs in that function's docstring
+  instead — written there first, not invented fresh for the message
+  and never added to the code at all.
 
 ## Coding style
 
