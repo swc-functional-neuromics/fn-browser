@@ -27,11 +27,17 @@ library" would slow down both.
 ## Decision
 
 All knowledge of folder names and nesting (`derivatives/`, `sub-*`,
-`ses-*`, datatype/name segments, which files count as channels,
-where sidecars and logs live) is confined to a single module,
-`brain_browser/layout.py`. Every other module in the app works only
-through the `Derivative` objects that module produces, and never
-constructs or parses a data path itself.
+`ses-*`, datatype/name segments, which files count as channels, where
+rawdata sidecars and pipeline logs live) is confined to a single
+module, `brain_browser/layout.py`. Every other module works only
+through the `Derivative` objects that module produces — none of them
+re-derives a derivative's location from subject/session/datatype/name
+strings itself.
+
+This doesn't forbid a module from appending its own filename
+convention onto an already-trusted `Derivative.path` (e.g.
+`derivative.path / "qc.json"`) — that's not layout knowledge, just
+where that module happens to keep its own sidecar file.
 
 ## Consequences
 
@@ -45,6 +51,10 @@ constructs or parses a data path itself.
   datashuttle), it will require deliberately extracting `layout.py`'s
   logic into its own project — this decision defers that cost rather than
   avoiding it.
-- Because nothing outside `layout.py` builds paths itself, path-traversal
-  and "unknown name" safety (e.g. rejecting `..` segments, 404ing unknown
-  subjects/channels) only has to be gotten right in one place.
+- Any lookup from untrusted subject/session/datatype/name strings
+  happens only in `layout.py` (`find_derivative`, `rawdata_sidecars`),
+  so path-traversal and "unknown name" safety (e.g. rejecting `..`
+  segments, 404ing unknown subjects/channels) only has to be gotten
+  right in one place. A module appending a fixed filename onto an
+  already-validated `Derivative.path` elsewhere doesn't reopen that
+  risk, since it never takes an untrusted string as input.
