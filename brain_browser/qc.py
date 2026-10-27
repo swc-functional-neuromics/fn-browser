@@ -111,7 +111,10 @@ def write_qc(folder: Path, verdict: str, notes: str) -> QCRecord:
     the same folder, then `os.replace`, so a write interrupted partway
     through never corrupts the original. Also preserves the existing
     file's permissions (see below) rather than narrowing them on every
-    save."""
+    save. Normalizes `\\r\\n` in `notes` to `\\n` - a browser on
+    Windows submits textarea content with `\\r\\n` line endings, and
+    notes shouldn't end up with different line endings depending on
+    who last saved them."""
     if verdict not in VERDICTS:
         raise ValueError(f"unknown verdict: {verdict!r} (must be one of {VERDICTS})")
 
@@ -122,7 +125,7 @@ def write_qc(folder: Path, verdict: str, notes: str) -> QCRecord:
 
     record = QCRecord(
         verdict=Verdict(verdict),
-        notes=notes,
+        notes=notes.replace("\r\n", "\n"),
         updated=datetime.now(timezone.utc).isoformat(),
         extra=extra,
     )

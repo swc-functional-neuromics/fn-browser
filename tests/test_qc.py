@@ -38,6 +38,13 @@ def test_write_rejects_unknown_verdict(tmp_path):
         write_qc(tmp_path, "excellent", "")
 
 
+def test_write_normalizes_crlf_notes(tmp_path):
+    write_qc(tmp_path, "good", "line one\r\nline two\r\n")
+
+    record = read_qc(tmp_path)
+    assert record.notes == "line one\nline two\n"
+
+
 def test_corrupt_qc_raises_read_error(tmp_path):
     (tmp_path / "qc.json").write_text("{not json")
 
