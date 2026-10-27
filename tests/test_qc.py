@@ -45,6 +45,25 @@ def test_corrupt_qc_raises_read_error(tmp_path):
         read_qc(tmp_path)
 
 
+def test_non_utf8_qc_raises_read_error(tmp_path):
+    (tmp_path / "qc.json").write_bytes(b"\xff\xfe\x00bad latin1 bytes")
+
+    with pytest.raises(QCReadError):
+        read_qc(tmp_path)
+
+
+def test_unreadable_qc_raises_read_error(tmp_path):
+    path = tmp_path / "qc.json"
+    path.write_text('{"verdict": "good"}')
+    os.chmod(path, 0o000)
+
+    try:
+        with pytest.raises(QCReadError):
+            read_qc(tmp_path)
+    finally:
+        os.chmod(path, 0o644)  # tmp_path cleanup needs to be able to remove it
+
+
 def test_write_preserves_hand_added_keys(tmp_path):
     (tmp_path / "qc.json").write_text(
         json.dumps({"verdict": "good", "reviewer": "AB"})

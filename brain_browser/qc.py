@@ -59,9 +59,10 @@ _RECORD_FIELDS = {f.name for f in fields(QCRecord)} - {"extra"}
 
 def read_qc(folder: Path) -> QCRecord:
     """The QC record for a derivative folder, or the default if `qc.json`
-    is missing. Raises QCReadError if the file isn't valid JSON or isn't
-    an object; raises InvalidFieldError if `verdict` isn't one of
-    Verdict or `notes` isn't a string. Keeps any key it doesn't
+    is missing. Raises QCReadError if the file can't be read (invalid
+    JSON, not valid UTF-8, or a permissions/IO error) or doesn't
+    contain a JSON object; raises InvalidFieldError if `verdict` isn't
+    one of Verdict or `notes` isn't a string. Keeps any key it doesn't
     recognize in `.extra`, so a hand-added field survives a read/write
     round trip."""
     path = folder / "qc.json"
@@ -72,6 +73,13 @@ def read_qc(folder: Path) -> QCRecord:
         data = json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as e:
         raise QCReadError(f"invalid JSON in {path}: {e}") from e
+    except (UnicodeDecodeError, OSError) as e:
+        # A hand-edited or corrupted file isn't always invalid JSON -
+        # it might not even be valid UTF-8 (UnicodeDecodeError), or be
+        # unreadable for some other reason (OSError, e.g. permissions).
+        # Either way it should surface as "qc-unreadable" like any other
+        # unreadable qc.json, not crash the caller.
+        raise QCReadError(f"can't read {path}: {e}") from e
     if not isinstance(data, dict):
         raise QCReadError(f"{path} does not contain a JSON object")
 
