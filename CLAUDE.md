@@ -83,6 +83,13 @@ committed instead (e.g. `example-experiment`, `/path/to/experiment-root`).
   within the function is the non-obvious part (e.g. why *this*
   condition, why the return type is shaped this way), put a short
   comment right there too, not just a summary once at the top.
+  State the reason directly — what the line *does* and why — rather
+  than narrating the bug/behavior it prevents (e.g. "keeps the
+  image's width auto, so the two caps scale together" over "without
+  this, the browser would fix the width and the second cap would
+  squash the image"). Keep it to a sentence or two; a comment that's
+  turned into a multi-paragraph post-mortem is a sign to trim it, not
+  a sign it's thorough.
 - **`match`/`case` over an `if ... elif ...` chain once there are more
   than two control paths**, in general — not only when branching on a
   tuple's shape/structure, though that case gets an extra win: a
