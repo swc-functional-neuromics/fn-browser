@@ -164,6 +164,17 @@ def test_save_empty_notes_still_clears_existing_notes(client, experiment_root):
     assert record.notes == ""
 
 
+def test_review_page_shows_formatted_timestamp(client):
+    client.post(REVIEW_URL + "qc", data={"verdict": "good", "notes": ""})
+
+    html = client.get(REVIEW_URL).get_data(as_text=True)
+
+    # Date and time separated by a space, no seconds/microseconds -
+    # distinguishes this from the raw ISO-8601 string write_qc stores
+    # (e.g. "2026-10-27T13:59:01.123456+00:00").
+    assert re.search(r"Last updated: \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC", html)
+
+
 def test_no_output_derivative_page(client):
     response = client.get(
         "/e/exp/sub-002_id-B/ses-01/funcimg/z-stack/"

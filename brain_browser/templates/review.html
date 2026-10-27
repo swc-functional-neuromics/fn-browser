@@ -68,7 +68,7 @@
       {% endfor %}
     </fieldset>
     <textarea name="notes" rows="4" cols="60">{{ record.notes }}</textarea>
-    <p class="updated">Last updated: {{ record.updated or "never" }}</p>
+    <p class="updated">Last updated: {{ updated_display }}</p>
     <button type="submit">Save</button>
   </form>
 

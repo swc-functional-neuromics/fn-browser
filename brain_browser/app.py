@@ -1,4 +1,5 @@
 from collections import Counter
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote
 
@@ -48,6 +49,19 @@ def _render_sidecar(path: Path) -> str:
     text = path.read_text(encoding="utf-8", errors="replace")
     html = markdown.markdown(text)
     return nh3.clean(html)
+
+
+def _format_timestamp(iso: str) -> str:
+    """A human-readable rendering of a QCRecord.updated timestamp, e.g.
+    "2026-10-26 14:47 UTC" instead of the raw microsecond-precision
+    ISO-8601 string write_qc stores. Falls back to the raw string on a
+    hand-edited value that isn't parseable - read_qc doesn't validate
+    `updated`'s format the way it does `verdict`/`notes`, so this can't
+    assume it's always well-formed."""
+    try:
+        return datetime.fromisoformat(iso).strftime("%Y-%m-%d %H:%M UTC")
+    except ValueError:
+        return iso
 
 
 def create_app(config_path: Path) -> Flask:
@@ -226,6 +240,7 @@ def create_app(config_path: Path) -> Flask:
             commit_hash=commit_hash,
             log_text=log_text,
             record=record,
+            updated_display=_format_timestamp(record.updated) if record.updated else "never",
             qc_unreadable=qc_unreadable,
             verdicts=VERDICTS,
             status=status(derivative),
