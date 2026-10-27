@@ -135,6 +135,35 @@ def test_save_invalid_verdict_400(client):
     assert response.status_code == 400
 
 
+def test_save_omitted_notes_preserves_existing_notes(client, experiment_root):
+    client.post(REVIEW_URL + "qc", data={"verdict": "good", "notes": "keep me"})
+
+    # No "notes" key at all in this POST, unlike every other caller in
+    # this test file - simulates a future verdict-only control.
+    response = client.post(REVIEW_URL + "qc", data={"verdict": "bad"})
+
+    assert response.status_code == 303
+    record = read_qc(
+        experiment_root / "derivatives/sub-001_id-A/ses-01/funcimg/z-stack"
+    )
+    assert record.verdict == "bad"
+    assert record.notes == "keep me"
+
+
+def test_save_empty_notes_still_clears_existing_notes(client, experiment_root):
+    client.post(REVIEW_URL + "qc", data={"verdict": "good", "notes": "keep me"})
+
+    # "notes" key present but empty - a deliberate clear, not an
+    # omission, so it must still take effect.
+    response = client.post(REVIEW_URL + "qc", data={"verdict": "bad", "notes": ""})
+
+    assert response.status_code == 303
+    record = read_qc(
+        experiment_root / "derivatives/sub-001_id-A/ses-01/funcimg/z-stack"
+    )
+    assert record.notes == ""
+
+
 def test_no_output_derivative_page(client):
     response = client.get(
         "/e/exp/sub-002_id-B/ses-01/funcimg/z-stack/"

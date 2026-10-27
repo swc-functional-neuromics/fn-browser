@@ -262,7 +262,17 @@ def create_app(config_path: Path) -> Flask:
         _, derivative = _get_derivative(exp, subject, session, datatype, name)
 
         verdict = request.form.get("verdict", "")
-        notes = request.form.get("notes", "")
+        # Distinguishes "notes" being omitted from the POST body (any
+        # future caller other than today's form, e.g. a verdict-only
+        # quick-set control) from it being submitted as an empty string
+        # (the user deliberately cleared the textarea) - only the
+        # latter should actually erase existing notes.
+        notes = request.form.get("notes")
+        if notes is None:
+            try:
+                notes = read_qc(derivative.path).notes
+            except QCReadError:
+                notes = ""
         try:
             write_qc(derivative.path, verdict, notes)
         except ValueError:
