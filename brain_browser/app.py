@@ -156,8 +156,8 @@ def create_app(config_path: Path) -> Flask:
         try:
             info = stack_info(channels[channel])
             png = slice_png(channels[channel], info.n_slices // 2)
-        except UnsupportedStack:
-            abort(422)
+        except UnsupportedStack as e:
+            return Response(str(e), status=422, mimetype="text/plain")
 
         return Response(png, mimetype="image/png")
 

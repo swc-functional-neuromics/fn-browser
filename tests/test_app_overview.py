@@ -252,3 +252,4 @@ def test_thumb_unsupported_stack_422(tmp_path):
     )
 
     assert response.status_code == 422
+    assert response.mimetype == "text/plain"  # same shape as slice_image's 422

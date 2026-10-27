@@ -106,6 +106,7 @@ def test_unsupported_channel_shows_message(tmp_path):
         "/e/exp/sub-001_id-A/ses-01/funcimg/z-stack/slice/bad/0.png"
     )
     assert response.status_code == 422
+    assert response.mimetype == "text/plain"  # same shape as thumb's 422
 
 
 def test_save_verdict(client, experiment_root):
