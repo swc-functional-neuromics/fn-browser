@@ -50,10 +50,19 @@ td {
 .viewer .channel-panel {
   flex: 1 1 0;
   min-width: 250px;
+  /* Gives the checkbox label and image each their own row, so the
+     checkbox's position doesn't depend on the image's visibility. */
+  display: flex;
+  flex-direction: column;
 }
 
 .viewer .channel-panel img {
   max-width: 100%;
+  /* Bounds image height to the viewport, independent of panel width. */
+  max-height: 70vh;
+  /* Keeps the image's width auto, so max-width and max-height scale
+     both axes together and the aspect ratio is preserved. */
+  align-self: flex-start;
 }
 
 .slice-control {
