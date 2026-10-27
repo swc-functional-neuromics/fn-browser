@@ -192,6 +192,40 @@ def test_overview_shows_qc_unreadable(client, experiment_root):
     assert "qc-unreadable" in response.get_data(as_text=True)
 
 
+def test_overview_status_summary_has_a_fixed_order(tmp_path):
+    # Named/walked so statuses are *encountered* no-output, bad,
+    # unreviewed (sub-001, sub-002, sub-003 in that order) - the
+    # opposite of the fixed display order (unreviewed, ..., bad,
+    # no-output), so a plain encounter-order Counter would get this
+    # wrong.
+    root = tmp_path
+    (root / "derivatives/sub-001_id-A/ses-01/funcimg/z-stack").mkdir(parents=True)
+
+    bad = root / "derivatives/sub-002_id-B/ses-01/funcimg/z-stack"
+    bad.mkdir(parents=True)
+    tifffile.imwrite(bad / "ch.tiff", np.zeros((2, 2), dtype="int16"))
+    (bad / "qc.json").write_text(json.dumps({"verdict": "bad"}))
+
+    unreviewed = root / "derivatives/sub-003_id-C/ses-01/funcimg/z-stack"
+    unreviewed.mkdir(parents=True)
+    tifffile.imwrite(unreviewed / "ch.tiff", np.zeros((2, 2), dtype="int16"))
+
+    config_path = tmp_path / "experiments.json"
+    config_path.write_text(
+        json.dumps({"experiments": [{"name": "exp", "path": str(root)}]})
+    )
+    client = create_app(config_path).test_client()
+
+    html = client.get("/e/exp/").get_data(as_text=True)
+    summary = html.split('class="summary"')[1].split("</p>")[0]
+
+    assert (
+        summary.find("unreviewed")
+        < summary.find("bad")
+        < summary.find("no-output")
+    )
+
+
 def test_overview_grid_has_thumbnails(client):
     response = client.get("/e/exp/?view=grid")
 

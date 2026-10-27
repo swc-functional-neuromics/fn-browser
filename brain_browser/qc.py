@@ -19,6 +19,25 @@ class Verdict(StrEnum):
 VERDICTS = tuple(Verdict)
 
 
+class Status(StrEnum):
+    """Every value status() can return - the three Verdict values, plus
+    two more reflecting filesystem/qc.json state rather than a
+    reviewer's own judgment. Members reuse Verdict's own values instead
+    of retyping "unreviewed"/"good"/"bad" literals, so the two enums
+    can't drift apart if Verdict's values ever change."""
+
+    UNREVIEWED = Verdict.UNREVIEWED.value
+    GOOD = Verdict.GOOD.value
+    BAD = Verdict.BAD.value
+    NO_OUTPUT = "no-output"
+    QC_UNREADABLE = "qc-unreadable"
+
+
+# Definition order above doubles as the canonical display order a
+# caller (e.g. the overview page's status summary) can rely on.
+STATUSES = tuple(Status)
+
+
 class QCReadError(Exception):
     pass
 
@@ -165,11 +184,11 @@ def write_qc(folder: Path, verdict: str, notes: str) -> QCRecord:
     return record
 
 
-def status(derivative: Derivative) -> str:
+def status(derivative: Derivative) -> Status:
     if not derivative.channels():
-        return "no-output"
+        return Status.NO_OUTPUT
     try:
         record = read_qc(derivative.path)
     except QCReadError:
-        return "qc-unreadable"
-    return record.verdict
+        return Status.QC_UNREADABLE
+    return Status(record.verdict)

@@ -3,7 +3,7 @@
   <p class="summary">
     {{ rows|length }} derivative{{ "" if rows|length == 1 else "s" }}
     {%- if status_counts %}:
-      {% for s, count in status_counts.items() -%}
+      {% for s, count in status_counts -%}
         {{ count }} {{ s }}{{ ", " if not loop.last else "" }}
       {%- endfor -%}
     {% endif %}

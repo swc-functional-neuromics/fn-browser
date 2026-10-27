@@ -19,7 +19,7 @@ from brain_browser.config import load_config
 from brain_browser.imaging import UnsupportedStack, slice_png, stack_info
 from brain_browser.layout import Derivative, find_derivative, list_derivatives, rawdata_sidecars
 from brain_browser.logs import find_commit_hash, read_log
-from brain_browser.qc import VERDICTS, QCReadError, QCRecord, read_qc, status, write_qc
+from brain_browser.qc import STATUSES, VERDICTS, QCReadError, QCRecord, read_qc, status, write_qc
 
 
 def derivative_url(exp: str, d: Derivative) -> str:
@@ -154,7 +154,13 @@ def create_app(config_path: Path) -> Flask:
             exp=exp,
             view=view,
             rows=rows,
-            status_counts=status_counts,
+            # A plain Counter iterates in whatever order statuses were
+            # first encountered walking `derivatives`, which varies run
+            # to run - listing in a fixed order instead so the summary
+            # line doesn't shuffle around.
+            status_counts=[
+                (s, status_counts[s]) for s in STATUSES if status_counts[s]
+            ],
         )
 
     @app.route(
