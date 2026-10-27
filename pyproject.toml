@@ -20,3 +20,6 @@ dev = ["pytest"]
 
 [tool.setuptools.packages.find]
 include = ["brain_browser*"]
+
+[tool.setuptools.package-data]
+brain_browser = ["templates/*", "static/*"]
