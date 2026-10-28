@@ -7,6 +7,7 @@ from urllib.parse import quote
 import markdown
 import nh3
 from flask import (
+    Blueprint,
     Flask,
     Response,
     abort,
@@ -207,9 +208,16 @@ def create_app(config_path: Path) -> Flask:
             ],
         )
 
-    @app.route(
-        "/e/<exp>/<subject>/<session>/<datatype>/<name>/thumb/<channel>.png"
+    # Every route below operates on one derivative, addressed by the
+    # same five URL segments - grouped under one Blueprint so that
+    # shared prefix is written once instead of once per route.
+    derivative_bp = Blueprint(
+        "derivative",
+        __name__,
+        url_prefix="/e/<exp>/<subject>/<session>/<datatype>/<name>",
     )
+
+    @derivative_bp.route("/thumb/<channel>.png")
     def thumb(exp, subject, session, datatype, name, channel):
         _, derivative = _get_derivative(exp, subject, session, datatype, name)
 
@@ -225,7 +233,7 @@ def create_app(config_path: Path) -> Flask:
 
         return Response(png, mimetype="image/png")
 
-    @app.route("/e/<exp>/<subject>/<session>/<datatype>/<name>/")
+    @derivative_bp.route("/")
     def review(exp, subject, session, datatype, name):
         experiment, derivative = _get_derivative(
             exp, subject, session, datatype, name
@@ -296,9 +304,7 @@ def create_app(config_path: Path) -> Flask:
             status=status(derivative),
         )
 
-    @app.route(
-        "/e/<exp>/<subject>/<session>/<datatype>/<name>/slice/<channel>/<int:index>.png"
-    )
+    @derivative_bp.route("/slice/<channel>/<int:index>.png")
     def slice_image(exp, subject, session, datatype, name, channel, index):
         _, derivative = _get_derivative(exp, subject, session, datatype, name)
 
@@ -333,9 +339,7 @@ def create_app(config_path: Path) -> Flask:
 
         return Response(png, mimetype="image/png")
 
-    @app.route(
-        "/e/<exp>/<subject>/<session>/<datatype>/<name>/contrast/<channel>/<int:index>.json"
-    )
+    @derivative_bp.route("/contrast/<channel>/<int:index>.json")
     def slice_contrast(exp, subject, session, datatype, name, channel, index):
         """What auto mode would pick for one slice - used to seed manual
         mode's starting min/max when the user switches a channel to it."""
@@ -356,9 +360,7 @@ def create_app(config_path: Path) -> Flask:
         low, high = contrast_range(arr)
         return jsonify(low=round(low), high=round(high))
 
-    @app.route(
-        "/e/<exp>/<subject>/<session>/<datatype>/<name>/qc", methods=["POST"]
-    )
+    @derivative_bp.route("/qc", methods=["POST"])
     def save_qc(exp, subject, session, datatype, name):
         _, derivative = _get_derivative(exp, subject, session, datatype, name)
 
@@ -380,5 +382,7 @@ def create_app(config_path: Path) -> Flask:
             abort(400)
 
         return redirect(derivative_url(exp, derivative), code=303)
+
+    app.register_blueprint(derivative_bp)
 
     return app
