@@ -14,9 +14,12 @@
   <div class="viewer">
     <div class="channels">
       {% for ch in channel_info %}
-        <div class="channel-panel" data-n-slices="{{ ch.n_slices }}"
-             {% if ch.slice_base %}data-slice-base="{{ ch.slice_base }}"{% endif %}
-             {% if ch.contrast_base %}data-contrast-base="{{ ch.contrast_base }}"{% endif %}>
+        <div class="channel-panel"
+             {% if ch.dataset %}
+               data-n-slices="{{ ch.dataset.n_slices }}"
+               data-slice-base="{{ ch.dataset.slice_base }}"
+               data-contrast-base="{{ ch.dataset.contrast_base }}"
+             {% endif %}>
           <div class="channel-header">
             <label>
               <input type="checkbox" class="toggle-channel" checked>
@@ -44,7 +47,7 @@
           {% if ch.error %}
             <p class="cannot-display">cannot display: {{ ch.error }}</p>
           {% else %}
-            <img class="slice-img" src="{{ ch.slice_base }}0.png"
+            <img class="slice-img" src="{{ ch.dataset.slice_base }}0.png"
                  alt="{{ ch.name }} slice">
             <span class="slice-missing" hidden>&mdash;</span>
           {% endif %}

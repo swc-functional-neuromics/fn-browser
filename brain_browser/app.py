@@ -1,4 +1,5 @@
 from collections import Counter
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote
@@ -69,6 +70,42 @@ def _format_timestamp(iso: str) -> str:
         return datetime.fromisoformat(iso).strftime("%Y-%m-%d %H:%M UTC")
     except ValueError:
         return iso
+
+
+@dataclass
+class ChannelDataset:
+    """Fields exposed to review.js via data-* attributes/.dataset on
+    the channel's <div> - field names here are exactly what review.js
+    reads back (e.g. n_slices -> data-n-slices -> panel.dataset.nSlices)."""
+
+    n_slices: int
+    slice_base: str
+    contrast_base: str
+
+
+@dataclass
+class ChannelInfo:
+    """One channel's entry in the review page's viewer. name/error are
+    rendered as ordinary template text; dataset - absent when error is
+    set, since there's no image for JS to act on - becomes that
+    channel's data-* attributes."""
+
+    name: str
+    error: str | None = None
+    dataset: ChannelDataset | None = None
+
+
+@dataclass
+class DerivativeRow:
+    """One row of the overview page - the table and grid views both
+    iterate the same list of these."""
+
+    derivative: Derivative
+    url: str
+    status: str
+    notes: str
+    commit_hash: str | None
+    thumb_url: str | None
 
 
 def create_app(config_path: Path) -> Flask:
@@ -142,18 +179,18 @@ def create_app(config_path: Path) -> Flask:
             url = derivative_url(exp, d)
 
             rows.append(
-                {
-                    "derivative": d,
-                    "url": url,
-                    "status": d_status,
-                    "notes": notes[:80],
-                    "commit_hash": commit_hash[:7] if commit_hash else None,
-                    "thumb_url": (
+                DerivativeRow(
+                    derivative=d,
+                    url=url,
+                    status=d_status,
+                    notes=notes[:80],
+                    commit_hash=commit_hash[:7] if commit_hash else None,
+                    thumb_url=(
                         f"{url}thumb/{quote(first_channel, safe='')}.png"
                         if first_channel
                         else None
                     ),
-                }
+                )
             )
 
         return render_template(
@@ -211,19 +248,18 @@ def create_app(config_path: Path) -> Flask:
             try:
                 info = stack_info(path)
             except UnsupportedStack as e:
-                channel_info.append(
-                    {"name": channel_name, "n_slices": 0, "error": str(e)}
-                )
+                channel_info.append(ChannelInfo(name=channel_name, error=str(e)))
                 continue
             max_slices = max(max_slices, info.n_slices)
             channel_info.append(
-                {
-                    "name": channel_name,
-                    "n_slices": info.n_slices,
-                    "error": None,
-                    "slice_base": f"{review_url}slice/{quote(channel_name, safe='')}/",
-                    "contrast_base": f"{review_url}contrast/{quote(channel_name, safe='')}/",
-                }
+                ChannelInfo(
+                    name=channel_name,
+                    dataset=ChannelDataset(
+                        n_slices=info.n_slices,
+                        slice_base=f"{review_url}slice/{quote(channel_name, safe='')}/",
+                        contrast_base=f"{review_url}contrast/{quote(channel_name, safe='')}/",
+                    ),
+                )
             )
 
         sidecars_html = [

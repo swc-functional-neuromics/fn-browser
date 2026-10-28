@@ -31,6 +31,10 @@ def test_review_page_renders(client):
     slider = re.search(r'id="slice-slider"[^>]*max="(\d+)"', html)
     assert slider and slider.group(1) == "4"
 
+    assert 'data-n-slices="5"' in html
+    assert f'data-slice-base="{REVIEW_URL}slice/green/"' in html
+    assert f'data-contrast-base="{REVIEW_URL}contrast/green/"' in html
+
 
 def test_prev_next_links(client):
     first_hrefs = _nav_hrefs(client.get(REVIEW_URL).get_data(as_text=True))
