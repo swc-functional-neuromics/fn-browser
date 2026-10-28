@@ -104,3 +104,21 @@ td {
 .slice-control input[type="range"] {
   width: 80%;
 }
+
+.qc-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-width: 30rem;
+}
+
+.qc-fields .field-label {
+  font-weight: bold;
+}
+
+.qc-section,
+.processing-info {
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid #ddd;
+}
