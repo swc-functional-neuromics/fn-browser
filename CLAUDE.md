@@ -32,13 +32,27 @@ that file and grep the diff case-insensitively for both the real name(s)
 and the real path(s) it contains. Use fictitious names/paths in anything
 committed instead (e.g. `example-experiment`, `/path/to/experiment-root`).
 
+Before ever pushing to a remote for the first time, or adding a new
+one, do the heavier version of this check: grep the *full* history
+(`git log --all -p`, plus commit messages and every filename ever
+committed, across every branch) rather than just the diff about to be
+staged. Confirmed clean this way right before this repo's first push
+to GitHub.
+
 ## Git workflow
 
 - The user makes the commits; propose a message (ending with a
   `Co-Authored-By:` trailer) and wait to be asked to commit — don't
   commit unprompted.
-- One branch per plan task, each starting from the previous task's
-  branch. No remote yet.
+- Branches: one per topic/feature, typically starting from the
+  previous one rather than from `main` — keeps history linear, so a
+  GitHub PR merges with "Rebase and merge" (not the default merge
+  commit) without conflicts. The original 6-task implementation plan
+  is complete; branches since then are organized by topic
+  (`security-hardening`, `python-tidy`, ...), not numbered tasks.
+- A GitHub remote exists (private, in a work org), with one PR per
+  branch. Each PR description says what it adds and why, grounded in
+  that branch's actual commits — not a generic summary.
 - Several small, reviewed commits per task rather than one — e.g. bare
   scaffold, then tooling/decisions, then the feature itself. Check which
   files actually belong in *this* commit rather than staging everything
@@ -107,6 +121,24 @@ committed instead (e.g. `example-experiment`, `/path/to/experiment-root`).
   test names/comments, not just the code path. Delete an ADR outright
   (rather than mark it superseded) if the "decision" it recorded wasn't
   a deliberate one to begin with.
+- **Route → template data as dataclasses, not ad-hoc dicts** —
+  consistent with `Derivative`/`QCRecord`/`StackInfo`. Where some
+  fields are read by `review.js` via `data-*` attributes and others
+  are server-rendered only (e.g. `ChannelInfo`/`ChannelDataset` in
+  `app.py`), nest the JS-facing ones under a field literally named
+  `dataset` — same name as the DOM's own `.dataset`, so which fields
+  cross that boundary is visible from the dataclass definition alone.
+- **Group routes that share a URL prefix under a Flask `Blueprint`**
+  (e.g. `derivative_bp` in `app.py`) rather than repeating the prefix
+  on each `@app.route(...)`. Every route must be added to the
+  blueprint *before* `register_blueprint` runs — Flask raises an
+  `AssertionError` on a route added after, not just a style
+  preference.
+- **No visual/CSS test coverage exists.** For a template, CSS, or JS
+  change, run the dev server against the real local experiment data
+  (`experiments.json`) and check the actual rendered output, or ask
+  for a screenshot — a passing `pytest` run only confirms the
+  Python/HTML layer renders without error, not that it looks right.
 
 ## ADRs
 
