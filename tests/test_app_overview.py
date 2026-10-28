@@ -155,6 +155,19 @@ def test_overview_grid_thumbnail_url_matches_derivative_url(client):
     assert client.get(src).status_code == 200
 
 
+def test_overview_grid_thumbnail_links_to_review_page(client):
+    from brain_browser.app import derivative_url
+    from brain_browser.layout import list_derivatives
+
+    html = client.get("/e/exp/?view=grid").get_data(as_text=True)
+
+    card = html.split('<div class="card">')[1].split("</div>")[0]
+    href = card.split('<a href="')[1].split('"')[0]
+
+    derivatives = {d.subject: d for d in list_derivatives(_exp_root(client))}
+    assert href == derivative_url("exp", derivatives["sub-001_id-A"])
+
+
 def _exp_root(client):
     return client.application.config["EXPERIMENTS"]["exp"].path
 

@@ -18,9 +18,11 @@
       {% for row in rows %}
         <div class="card">
           {% if row.thumb_url %}
-            <img src="{{ row.thumb_url }}"
-                 alt="{{ row.derivative.name }} thumbnail"
-                 onerror="this.outerHTML='preview unavailable'">
+            <a href="{{ row.url }}">
+              <img src="{{ row.thumb_url }}"
+                   alt="{{ row.derivative.name }} thumbnail"
+                   onerror="this.outerHTML='preview unavailable'">
+            </a>
           {% endif %}
           <div class="subject">{{ row.derivative.subject }}</div>
           <div class="status">{{ row.status }}</div>
