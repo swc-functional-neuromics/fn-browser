@@ -59,6 +59,63 @@ def test_unknown_channel_404(client):
     assert response.status_code == 404
 
 
+def test_slice_manual_contrast(client, experiment_root):
+    from brain_browser.imaging import slice_png
+
+    green = experiment_root / "derivatives/sub-001_id-A/ses-01/funcimg/z-stack/green.tiff"
+
+    # A negative low, since real data can be signed. Slice 2's values
+    # (96-143) sit mid-range here, so swapped bounds would render black.
+    manual = client.get(REVIEW_URL + "slice/green/2.png?low=-100&high=200").get_data()
+
+    assert manual == slice_png(green, 2, contrast=(-100, 200))
+
+
+def test_slice_manual_contrast_requires_both_bounds(client):
+    response = client.get(REVIEW_URL + "slice/green/2.png?low=0")
+
+    assert response.status_code == 400
+
+
+def test_slice_manual_contrast_rejects_non_numeric_bounds(client):
+    response = client.get(REVIEW_URL + "slice/green/2.png?low=a&high=b")
+
+    assert response.status_code == 400
+
+
+def test_slice_contrast_json(tmp_path):
+    # One bright outlier, so auto mode's percentile range (what this
+    # route must return) differs from the slice's plain min/max.
+    z_stack = tmp_path / "derivatives/sub-001_id-A/ses-01/funcimg/z-stack"
+    z_stack.mkdir(parents=True)
+    arr = np.arange(-500, 500, dtype=np.int16)
+    arr[-1] = 30000
+    tifffile.imwrite(z_stack / "green.tiff", arr.reshape(1, 20, 50))
+
+    config_path = tmp_path / "experiments.json"
+    config_path.write_text(
+        json.dumps({"experiments": [{"name": "exp", "path": str(tmp_path)}]})
+    )
+    client = create_app(config_path).test_client()
+
+    response = client.get(REVIEW_URL + "contrast/green/0.json")
+
+    assert response.status_code == 200
+    assert response.get_json() == {"low": -498, "high": 497}
+
+
+def test_slice_contrast_json_unknown_channel_404(client):
+    response = client.get(REVIEW_URL + "contrast/blue/0.json")
+
+    assert response.status_code == 404
+
+
+def test_slice_contrast_json_out_of_range_404(client):
+    response = client.get(REVIEW_URL + "contrast/green/5.json")
+
+    assert response.status_code == 404
+
+
 def test_traversal_404(client):
     assert (
         client.get("/e/exp/../ses-01/funcimg/z-stack/").status_code == 404
@@ -107,6 +164,11 @@ def test_unsupported_channel_shows_message(tmp_path):
     )
     assert response.status_code == 422
     assert response.mimetype == "text/plain"  # same shape as thumb's 422
+
+    response = client.get(
+        "/e/exp/sub-001_id-A/ses-01/funcimg/z-stack/contrast/bad/0.json"
+    )
+    assert response.status_code == 422
 
 
 def test_save_verdict(client, experiment_root):

@@ -15,11 +15,32 @@
     <div class="channels">
       {% for ch in channel_info %}
         <div class="channel-panel" data-n-slices="{{ ch.n_slices }}"
-             {% if ch.slice_base %}data-slice-base="{{ ch.slice_base }}"{% endif %}>
-          <label>
-            <input type="checkbox" class="toggle-channel" checked>
-            {{ ch.name }}
-          </label>
+             {% if ch.slice_base %}data-slice-base="{{ ch.slice_base }}"{% endif %}
+             {% if ch.contrast_base %}data-contrast-base="{{ ch.contrast_base }}"{% endif %}>
+          <div class="channel-header">
+            <label>
+              <input type="checkbox" class="toggle-channel" checked>
+              {{ ch.name }}
+            </label>
+            {% if not ch.error %}
+              <span class="contrast-mode">
+                <label>
+                  <input type="radio" name="contrast-mode-{{ ch.name }}"
+                         class="contrast-auto" checked>
+                  auto
+                </label>
+                <label>
+                  <input type="radio" name="contrast-mode-{{ ch.name }}"
+                         class="contrast-manual">
+                  manual
+                </label>
+              </span>
+              <span class="contrast-manual-inputs">
+                <label>min <input type="number" class="contrast-min" step="1"></label>
+                <label>max <input type="number" class="contrast-max" step="1"></label>
+              </span>
+            {% endif %}
+          </div>
           {% if ch.error %}
             <p class="cannot-display">cannot display: {{ ch.error }}</p>
           {% else %}

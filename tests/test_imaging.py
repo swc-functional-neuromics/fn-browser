@@ -10,6 +10,8 @@ from brain_browser.imaging import (
     StackInfo,
     UnsupportedStack,
     auto_contrast,
+    contrast_range,
+    manual_contrast,
     read_slice,
     slice_png,
     stack_info,
@@ -156,3 +158,46 @@ def test_slice_png_decodes(experiment_root):
     img = Image.open(io.BytesIO(data))
     assert img.mode == "L"
     assert img.size == (6, 8)
+
+
+def test_contrast_range_matches_auto_contrast():
+    # auto_contrast's own output is the ground truth: scaling the array
+    # by contrast_range's (low, high) must reproduce it exactly, since
+    # that's the range auto_contrast is documented to use internally.
+    # Default saturation, so the range is a percentile cut rather than
+    # the array's plain min/max.
+    arr = np.linspace(-500, 500, 256, dtype=np.int16).reshape(16, 16)
+
+    low, high = contrast_range(arr)
+
+    assert np.array_equal(manual_contrast(arr, low, high), auto_contrast(arr))
+
+
+def test_manual_contrast_ignores_the_array_own_distribution():
+    # auto_contrast on this array stretches it to fill 0-255 (its min
+    # and max become the range); a (low, high) far wider than the
+    # array's actual values must produce a visibly different,
+    # non-stretched result if manual_contrast is really using the given
+    # range rather than recomputing one from the array.
+    arr = np.array([[0, 128, 255]], dtype=np.int16)
+
+    result = manual_contrast(arr, low=0, high=2000)
+
+    assert list(result[0]) == [0, 16, 32]
+
+
+def test_manual_contrast_degenerate_range_is_black():
+    arr = np.array([[0, 50, 100]], dtype=np.int16)
+
+    result = manual_contrast(arr, low=50, high=50)
+
+    assert np.all(result == 0)
+
+
+def test_slice_png_uses_manual_contrast(experiment_root):
+    green = experiment_root / "derivatives/sub-001_id-A/ses-01/funcimg/z-stack/green.tiff"
+
+    data = slice_png(green, 0, contrast=(0, 10))
+
+    decoded = np.array(Image.open(io.BytesIO(data)))
+    assert np.array_equal(decoded, manual_contrast(read_slice(green, 0), 0, 10))

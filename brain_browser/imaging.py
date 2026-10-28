@@ -80,30 +80,58 @@ def read_slice(path: Path, index: int) -> np.ndarray:
         raise UnsupportedStack(f"cannot read slice {index} of {path}: {e}") from e
 
 
-def auto_contrast(arr: np.ndarray, saturated: float = 0.35) -> np.ndarray:
-    """Approximates FIJI's "Auto" contrast: clip at the saturated/2 and
-    100-saturated/2 percentiles (splitting the saturation across both
-    tails), then scale linearly to 0-255. If the percentiles coincide
-    (e.g. a few bright pixels too rare to survive the saturation cut
-    against an otherwise flat background), fall back to the image's
-    actual min/max rather than silently discarding those pixels. Only
-    a genuinely flat image (min == max too) returns all zeros, which
-    would otherwise divide by zero."""
+def contrast_range(arr: np.ndarray, saturated: float = 0.35) -> tuple[float, float]:
+    """The (low, high) raw-value range auto_contrast stretches to
+    0-255: the saturated/2 and 100-saturated/2 percentiles (splitting
+    the saturation across both tails), falling back to the image's
+    actual min/max if the percentiles coincide (e.g. a few bright
+    pixels too rare to survive the saturation cut against an otherwise
+    flat background) rather than silently discarding those pixels.
+    Factored out of auto_contrast so a caller can read what auto mode
+    picked for one slice - e.g. to seed manual mode's starting values -
+    without duplicating this logic."""
     low, high = np.percentile(arr, [saturated / 2, 100 - saturated / 2])
     if high <= low:
         low, high = arr.min(), arr.max()
+    return float(low), float(high)
+
+
+def _scale_to_uint8(arr: np.ndarray, low: float, high: float) -> np.ndarray:
+    """Linearly maps low/high to 0/255 and clips anything outside that
+    range - the step auto and manual contrast share once each has
+    picked its own (low, high). A degenerate range (including a
+    genuinely flat image, where low == high) returns all zeros rather
+    than dividing by zero."""
     if high <= low:
         return np.zeros(arr.shape, dtype=np.uint8)
     scaled = (arr.astype(np.float64) - low) * (255.0 / (high - low))
     return np.clip(scaled, 0, 255).astype(np.uint8)
 
 
-def slice_png(path: Path, index: int) -> bytes:
-    """read_slice, then auto_contrast, then PNG-encode via Pillow.
-    Returns the encoded PNG bytes directly (not the pixel array), so a
-    Flask route can send this straight back as a response body with no
-    further encoding step."""
-    contrasted = auto_contrast(read_slice(path, index))
+def auto_contrast(arr: np.ndarray, saturated: float = 0.35) -> np.ndarray:
+    """Approximates FIJI's "Auto" contrast: recomputes contrast_range
+    for this one array, then scales to 0-255."""
+    low, high = contrast_range(arr, saturated)
+    return _scale_to_uint8(arr, low, high)
+
+
+def manual_contrast(arr: np.ndarray, low: float, high: float) -> np.ndarray:
+    """Like auto_contrast, but with a caller-chosen (low, high) instead
+    of one recomputed per call - the point being that every slice in a
+    stack maps through the *same* range, so a genuinely dimmer slice
+    still looks dimmer instead of every slice being stretched to fill
+    0-255 on its own."""
+    return _scale_to_uint8(arr, low, high)
+
+
+def slice_png(path: Path, index: int, contrast: tuple[float, float] | None = None) -> bytes:
+    """read_slice, then contrast it - auto_contrast by default, or
+    manual_contrast with the given (low, high) - then PNG-encode via
+    Pillow. Returns the encoded PNG bytes directly (not the pixel
+    array), so a Flask route can send this straight back as a response
+    body with no further encoding step."""
+    arr = read_slice(path, index)
+    contrasted = auto_contrast(arr) if contrast is None else manual_contrast(arr, *contrast)
     buf = io.BytesIO()
     Image.fromarray(contrasted, mode="L").save(buf, format="PNG")
     return buf.getvalue()

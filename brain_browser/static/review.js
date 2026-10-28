@@ -8,6 +8,18 @@
 
   let currentSlice = 0;
 
+  // "" in auto mode; "?low=X&high=Y" in manual mode, read live from the
+  // panel's own radio/number inputs rather than tracked separately, so
+  // there's one source of truth for a panel's contrast state.
+  function contrastQuery(panel) {
+    const manual = panel.querySelector(".contrast-manual");
+    if (!manual || !manual.checked) return "";
+    const min = panel.querySelector(".contrast-min");
+    const max = panel.querySelector(".contrast-max");
+    if (!min || !max || min.value === "" || max.value === "") return "";
+    return "?low=" + encodeURIComponent(min.value) + "&high=" + encodeURIComponent(max.value);
+  }
+
   // Shows one channel's image at the given slice index, or swaps in
   // the "missing" placeholder if that channel doesn't have that many
   // slices (channels can have different slice counts). `panel` is one
@@ -31,7 +43,7 @@
       if (missing) missing.hidden = true;
       // Setting .src is what actually triggers the browser to fetch
       // the new slice's PNG from the server (GET .../slice/<channel>/<index>.png).
-      img.src = panel.dataset.sliceBase + index + ".png";
+      img.src = panel.dataset.sliceBase + index + ".png" + contrastQuery(panel);
     } else {
       img.hidden = true;
       if (missing) missing.hidden = false;
@@ -79,9 +91,12 @@
     // <input>, but of type "range" - it must still reach the ±10
     // shift-step logic below, not just its own native ±1 arrow
     // handling, so it's deliberately not treated as text entry.
+    // Checkboxes and radios aren't either: a just-clicked channel or
+    // contrast-mode toggle keeps focus, and arrows should still scrub
+    // rather than move the radio selection.
     const isTextEntry =
       target.tagName === "TEXTAREA" ||
-      (target.tagName === "INPUT" && target.type !== "range");
+      (target.tagName === "INPUT" && !["range", "checkbox", "radio"].includes(target.type));
     if (isTextEntry) return;
 
     // Left/right steps by 1 slice; holding Shift steps by 10, for
@@ -95,7 +110,8 @@
     // Stops the page from scrolling on arrow keys, and - when the
     // slider itself has focus - stops the browser's own native ±1
     // range-arrow handling from also firing and fighting with the
-    // step size we just picked above.
+    // step size we just picked above (likewise a focused radio's own
+    // arrow-key selection change).
     event.preventDefault();
     const max = parseInt(slider.max, 10);
     const next = Math.min(max, Math.max(0, parseInt(slider.value, 10) + step));
@@ -129,6 +145,40 @@
           el.hidden = true;
         });
       }
+    });
+  });
+
+  // Per-channel auto/manual contrast toggle. Switching to manual seeds
+  // the min/max fields with whatever auto mode is currently showing
+  // for this slice - the starting point the user then adjusts from -
+  // rather than leaving them blank or guessing at a default.
+  // The min/max inputs' visibility follows the radios via CSS, so
+  // nothing here shows or hides them.
+  panels.forEach((panel) => {
+    const autoRadio = panel.querySelector(".contrast-auto");
+    const manualRadio = panel.querySelector(".contrast-manual");
+    if (!autoRadio || !manualRadio) return; // channel couldn't be displayed at all
+
+    const minInput = panel.querySelector(".contrast-min");
+    const maxInput = panel.querySelector(".contrast-max");
+    const rerender = () => updatePanel(panel, currentSlice);
+
+    manualRadio.addEventListener("change", () => {
+      // Clamped to this channel's own last slice, since channels can
+      // be shorter than the slider's range.
+      const index = Math.min(currentSlice, parseInt(panel.dataset.nSlices, 10) - 1);
+      fetch(panel.dataset.contrastBase + index + ".json")
+        .then((response) => response.json())
+        .then((range) => {
+          minInput.value = range.low;
+          maxInput.value = range.high;
+          rerender();
+        });
+    });
+
+    autoRadio.addEventListener("change", rerender);
+    [minInput, maxInput].forEach((input) => {
+      input.addEventListener("change", rerender);
     });
   });
 

@@ -10,13 +10,20 @@ from flask import (
     Response,
     abort,
     current_app,
+    jsonify,
     redirect,
     render_template,
     request,
 )
 
 from brain_browser.config import load_config
-from brain_browser.imaging import UnsupportedStack, slice_png, stack_info
+from brain_browser.imaging import (
+    UnsupportedStack,
+    contrast_range,
+    read_slice,
+    slice_png,
+    stack_info,
+)
 from brain_browser.layout import Derivative, find_derivative, list_derivatives, rawdata_sidecars
 from brain_browser.logs import find_commit_hash, read_log
 from brain_browser.qc import STATUSES, VERDICTS, QCReadError, QCRecord, read_qc, status, write_qc
@@ -215,6 +222,7 @@ def create_app(config_path: Path) -> Flask:
                     "n_slices": info.n_slices,
                     "error": None,
                     "slice_base": f"{review_url}slice/{quote(channel_name, safe='')}/",
+                    "contrast_base": f"{review_url}contrast/{quote(channel_name, safe='')}/",
                 }
             )
 
@@ -262,19 +270,55 @@ def create_app(config_path: Path) -> Flask:
         if channel not in channels:
             abort(404)
 
+        # Manual contrast mode: both low and high given means render with
+        # that fixed range instead of recomputing one for this slice.
+        # Anything else (one given but not the other, or not a number) is
+        # a malformed request, not a 422 - that status is for the stack
+        # itself being unreadable/unsupported, a separate failure mode.
+        contrast = None
+        low, high = request.args.get("low"), request.args.get("high")
+        if low is not None or high is not None:
+            try:
+                contrast = (float(low), float(high))
+            except (TypeError, ValueError):
+                abort(400)
+
         try:
             # stack_info validates the file's overall shape; slice_png
             # alone wouldn't catch an unsupported shape - it reads
             # whatever page is at `index` regardless of whether the
             # stack as a whole makes sense.
             stack_info(channels[channel])
-            png = slice_png(channels[channel], index)
+            png = slice_png(channels[channel], index, contrast=contrast)
         except IndexError:
             abort(404)
         except UnsupportedStack as e:
             return Response(str(e), status=422, mimetype="text/plain")
 
         return Response(png, mimetype="image/png")
+
+    @app.route(
+        "/e/<exp>/<subject>/<session>/<datatype>/<name>/contrast/<channel>/<int:index>.json"
+    )
+    def slice_contrast(exp, subject, session, datatype, name, channel, index):
+        """What auto mode would pick for one slice - used to seed manual
+        mode's starting min/max when the user switches a channel to it."""
+        _, derivative = _get_derivative(exp, subject, session, datatype, name)
+
+        channels = derivative.channels()
+        if channel not in channels:
+            abort(404)
+
+        try:
+            stack_info(channels[channel])
+            arr = read_slice(channels[channel], index)
+        except IndexError:
+            abort(404)
+        except UnsupportedStack as e:
+            return Response(str(e), status=422, mimetype="text/plain")
+
+        low, high = contrast_range(arr)
+        return jsonify(low=round(low), high=round(high))
 
     @app.route(
         "/e/<exp>/<subject>/<session>/<datatype>/<name>/qc", methods=["POST"]
