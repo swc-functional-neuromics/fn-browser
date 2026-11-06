@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block content %}
+  <nav class="prev-next">
+    {% if prev_url %}<a href="{{ prev_url }}">&laquo; prev</a>{% endif %}
+    {% if next_url %}<a href="{{ next_url }}">next &raquo;</a>{% endif %}
+  </nav>
+
+  <h1>
+    {{ derivative.subject }} / {{ derivative.session }} /
+    {{ derivative.datatype }}/{{ derivative.name }}
+    <span class="status">{{ status }}</span>
+  </h1>
+
+  <div class="viewer">
+    <div class="channels">
+      {% for ch in channel_info %}
+        <div class="channel-panel"
+             {% if ch.dataset %}
+               data-n-slices="{{ ch.dataset.n_slices }}"
+               data-slice-base="{{ ch.dataset.slice_base }}"
+               data-contrast-base="{{ ch.dataset.contrast_base }}"
+             {% endif %}>
+          <div class="channel-header">
+            <label>
+              <input type="checkbox" class="toggle-channel" checked>
+              {{ ch.name }}
+            </label>
+            {% if not ch.error %}
+              <span class="contrast-mode">
+                <label>
+                  <input type="radio" name="contrast-mode-{{ ch.name }}"
+                         class="contrast-auto" checked>
+                  auto
+                </label>
+                <label>
+                  <input type="radio" name="contrast-mode-{{ ch.name }}"
+                         class="contrast-manual">
+                  manual
+                </label>
+              </span>
+              <span class="contrast-manual-inputs">
+                <label>min <input type="number" class="contrast-min" step="1"></label>
+                <label>max <input type="number" class="contrast-max" step="1"></label>
+              </span>
+            {% endif %}
+          </div>
+          {% if ch.error %}
+            <p class="cannot-display">cannot display: {{ ch.error }}</p>
+          {% else %}
+            <img class="slice-img" src="{{ ch.dataset.slice_base }}0.png"
+                 alt="{{ ch.name }} slice">
+            <span class="slice-missing" hidden>&mdash;</span>
+          {% endif %}
+        </div>
+      {% endfor %}
+    </div>
+
+    {% if max_slices > 0 %}
+      <p class="slice-control">
+        <input type="range" id="slice-slider" min="0"
+               max="{{ max_slices - 1 }}" value="0">
+        <span id="slice-readout">1 / {{ max_slices }}</span>
+      </p>
+    {% endif %}
+  </div>
+
+  {% for html in sidecars_html %}
+    <div class="sidecar">{{ html | safe }}</div>
+  {% endfor %}
+
+  <section class="qc-section">
+    <h2>QC record</h2>
+    <form method="post" action="{{ review_url }}qc" id="qc-form">
+      {% if qc_unreadable %}
+        <p class="warning">
+          qc.json is unreadable — saving here will replace it.
+        </p>
+      {% endif %}
+      <div class="qc-fields">
+        <label class="field-label">Verdict</label>
+        <div class="verdict-options">
+          {% for v in verdicts %}
+            <label>
+              <input type="radio" name="verdict" value="{{ v }}"
+                     {% if v == record.verdict %}checked{% endif %}>
+              {{ v }}
+            </label>
+          {% endfor %}
+        </div>
+        <label class="field-label" for="notes-field">Notes</label>
+        <textarea id="notes-field" name="notes" rows="4">{{ record.notes }}</textarea>
+      </div>
+      <p class="updated">Last updated: {{ updated_display }}</p>
+      <button type="submit">Save</button>
+    </form>
+  </section>
+
+  <section class="processing-info">
+    <h2>Processing log</h2>
+    <p class="commit">Commit: {{ commit_hash or "(none found)" }}</p>
+    {% if log_text %}
+      <details>
+        <summary>log</summary>
+        <pre>{{ log_text }}</pre>
+      </details>
+    {% endif %}
+  </section>
+
+  <script src="{{ url_for('static', filename='review.js') }}"></script>
+{% endblock %}

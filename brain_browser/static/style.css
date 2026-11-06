@@ -1,0 +1,124 @@
+body {
+  font-family: system-ui, sans-serif;
+  margin: 2rem;
+  color: #1a1a1a;
+}
+
+header nav a {
+  margin-right: 1rem;
+}
+
+header nav .unavailable {
+  margin-right: 1rem;
+  color: #888;
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+th,
+td {
+  text-align: left;
+  padding: 0.3rem 0.6rem;
+  border-bottom: 1px solid #ddd;
+}
+
+.grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.grid .card {
+  border: 1px solid #ddd;
+  padding: 0.5rem;
+  width: 160px;
+}
+
+.grid .card img {
+  max-width: 100%;
+}
+
+.viewer .channels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.viewer .channel-panel {
+  flex: 1 1 0;
+  min-width: 250px;
+  /* Gives the checkbox label and image each their own row, so the
+     checkbox's position doesn't depend on the image's visibility. */
+  display: flex;
+  flex-direction: column;
+}
+
+.viewer .channel-panel .channel-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  margin-bottom: 0.25rem;
+}
+
+/* Row breaks fall only between groups, never inside a label (e.g.
+   between a checkbox and its channel name). */
+.viewer .channel-panel .channel-header > * {
+  white-space: nowrap;
+}
+
+.viewer .channel-panel .contrast-manual-inputs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+}
+
+/* visibility rather than display, so the min/max inputs take up the
+   same space in both modes and switching mode never changes how the
+   row wraps or how tall it is. */
+.viewer .channel-panel:has(.contrast-auto:checked) .contrast-manual-inputs {
+  visibility: hidden;
+}
+
+/* Wide enough for a signed 16-bit value plus the spinner. */
+.viewer .channel-panel .contrast-manual-inputs input {
+  width: 7em;
+}
+
+.viewer .channel-panel img {
+  max-width: 100%;
+  /* Bounds image height to the viewport, independent of panel width. */
+  max-height: 70vh;
+  /* Keeps the image's width auto, so max-width and max-height scale
+     both axes together and the aspect ratio is preserved. */
+  align-self: flex-start;
+}
+
+.slice-control {
+  width: 100%;
+}
+
+.slice-control input[type="range"] {
+  width: 80%;
+}
+
+.qc-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-width: 30rem;
+}
+
+.qc-fields .field-label {
+  font-weight: bold;
+}
+
+.qc-section,
+.processing-info {
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid #ddd;
+}

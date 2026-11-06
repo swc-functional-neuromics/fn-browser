@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block content %}
+  <p class="summary">
+    {{ rows|length }} derivative{{ "" if rows|length == 1 else "s" }}
+    {%- if status_counts %}:
+      {% for s, count in status_counts -%}
+        {{ count }} {{ s }}{{ ", " if not loop.last else "" }}
+      {%- endfor -%}
+    {% endif %}
+  </p>
+
+  <p class="view-toggle">
+    <a href="?view=table">table</a> | <a href="?view=grid">grid</a>
+  </p>
+
+  {% if view == "grid" %}
+    <div class="grid">
+      {% for row in rows %}
+        <div class="card">
+          {% if row.thumb_url %}
+            <a href="{{ row.url }}">
+              <img src="{{ row.thumb_url }}"
+                   alt="{{ row.derivative.name }} thumbnail"
+                   onerror="this.outerHTML='preview unavailable'">
+            </a>
+          {% endif %}
+          <div class="subject">{{ row.derivative.subject }}</div>
+          <div class="status">{{ row.status }}</div>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <table>
+      <tr>
+        <th>Subject</th>
+        <th>Session</th>
+        <th>Derivative</th>
+        <th>Status</th>
+        <th>Notes</th>
+        <th>Commit</th>
+      </tr>
+      {% for row in rows %}
+        <tr>
+          <td>{{ row.derivative.subject }}</td>
+          <td>{{ row.derivative.session }}</td>
+          <td>
+            <a href="{{ row.url }}">
+              {{ row.derivative.datatype }}/{{ row.derivative.name }}
+            </a>
+          </td>
+          <td>{{ row.status }}</td>
+          <td>{{ row.notes }}</td>
+          <td>{{ row.commit_hash or "" }}</td>
+        </tr>
+      {% endfor %}
+    </table>
+  {% endif %}
+{% endblock %}
