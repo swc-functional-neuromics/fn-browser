@@ -1,15 +1,21 @@
 {% extends "base.html" %}
+{% from "_icons.html" import folder_icon %}
 {% block content %}
   <nav class="prev-next">
     {% if prev_url %}<a href="{{ prev_url }}">&laquo; prev</a>{% endif %}
     {% if next_url %}<a href="{{ next_url }}">next &raquo;</a>{% endif %}
   </nav>
 
-  <h1>
-    {{ derivative.subject }} / {{ derivative.session }} /
-    {{ derivative.datatype }}/{{ derivative.name }}
-    <span class="status">{{ status }}</span>
-  </h1>
+  {# The button sits inside the <h1> so it shares the heading's line box
+     and baseline, rather than being aligned against the h1 from outside. #}
+  <form method="post" action="{{ review_url }}open-folder">
+    <h1>
+      <button type="submit" class="open-folder" title="Open folder" aria-label="Open folder">{{ folder_icon() }}</button>
+      {{ derivative.subject }} / {{ derivative.session }} /
+      {{ derivative.datatype }}/{{ derivative.name }}
+      <span class="status">{{ status }}</span>
+    </h1>
+  </form>
 
   <div class="viewer">
     <div class="channels">

@@ -1,3 +1,4 @@
+import subprocess
 from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime
@@ -107,6 +108,7 @@ class DerivativeRow:
     notes: str
     commit_hash: str | None
     thumb_url: str | None
+    open_folder_url: str
 
 
 def create_app(config_path: Path) -> Flask:
@@ -191,6 +193,7 @@ def create_app(config_path: Path) -> Flask:
                         if first_channel
                         else None
                     ),
+                    open_folder_url=f"{url}open-folder",
                 )
             )
 
@@ -359,6 +362,15 @@ def create_app(config_path: Path) -> Flask:
 
         low, high = contrast_range(arr)
         return jsonify(low=round(low), high=round(high))
+
+    @derivative_bp.route("/open-folder", methods=["POST"])
+    def open_folder(exp, subject, session, datatype, name):
+        """Opens the derivative's folder in Finder using `open`
+        (this is macOS only for now; Linux/Windows equivalents to be
+        added when we are in a position to test them)."""
+        _, derivative = _get_derivative(exp, subject, session, datatype, name)
+        subprocess.run(["open", str(derivative.path)])
+        return Response(status=204)
 
     @derivative_bp.route("/qc", methods=["POST"])
     def save_qc(exp, subject, session, datatype, name):

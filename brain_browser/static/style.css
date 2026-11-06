@@ -122,3 +122,28 @@ td {
   padding-top: 1rem;
   border-top: 1px solid #ddd;
 }
+
+/* This button is meant to sit inline with surrounding text (e.g. inside
+   the review page's <h1>) and read like a glyph of that text, rather
+   than a separate boxed control - `font: inherit` carries the
+   surrounding font-size down to the icon below (buttons don't inherit
+   font by default), and the icon's ~0.7em height matches the cap
+   height of common system-ui fonts, so left on default baseline
+   alignment it spans baseline to cap-height like a capital letter. */
+.open-folder {
+  font: inherit;
+  background: none;
+  border: none;
+  padding: 0 0.2rem;
+  color: #555;
+  cursor: pointer;
+}
+
+.open-folder svg {
+  height: 0.7em;
+  width: 0.98em;
+}
+
+.open-folder:hover {
+  color: #1a1a1a;
+}

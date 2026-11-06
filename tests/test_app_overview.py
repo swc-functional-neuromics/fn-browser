@@ -73,6 +73,14 @@ def _rows(html: str) -> list[str]:
     return html.split("<tr>")[1:]
 
 
+def _cards(html: str) -> list[str]:
+    """Grid-view HTML split into one chunk per card - each chunk runs up
+    to the next card's opening tag (or end of document for the last
+    one), so it's the whole card's content, not just whatever precedes
+    the first nested </div> inside it."""
+    return html.split('<div class="card">')[1:]
+
+
 def test_overview_table_rows(client):
     response = client.get("/e/exp/")
 
@@ -190,6 +198,20 @@ def test_overview_grid_thumbnail_url_escapes_channel_name(tmp_path):
 
     assert "my channel" not in src  # the raw, unescaped space
     assert client.get(src).status_code == 200
+
+
+def test_overview_table_row_has_open_folder_button(client):
+    html = client.get("/e/exp/").get_data(as_text=True)
+    row = next(r for r in _rows(html) if "sub-001_id-A" in r)
+
+    assert "open-folder" in row
+
+
+def test_overview_grid_card_has_open_folder_button(client):
+    html = client.get("/e/exp/?view=grid").get_data(as_text=True)
+    card = next(c for c in _cards(html) if "sub-001_id-A" in c)
+
+    assert "open-folder" in card
 
 
 def test_overview_shows_qc_unreadable(client, experiment_root):

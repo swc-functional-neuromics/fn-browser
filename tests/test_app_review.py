@@ -252,6 +252,25 @@ def test_no_output_derivative_page(client):
     assert '<form' in html
 
 
+def test_open_folder_runs_open_on_derivative_path(client, experiment_root, monkeypatch):
+    calls = []
+    monkeypatch.setattr("subprocess.run", lambda *args, **kwargs: calls.append(args))
+
+    response = client.post(REVIEW_URL + "open-folder")
+
+    assert response.status_code == 204
+    derivative_path = str(
+        experiment_root / "derivatives/sub-001_id-A/ses-01/funcimg/z-stack"
+    )
+    assert calls == [(["open", derivative_path],)]
+
+
+def test_review_page_has_open_folder_button(client):
+    html = client.get(REVIEW_URL).get_data(as_text=True)
+
+    assert f'action="{REVIEW_URL}open-folder"' in html
+
+
 def test_sidecar_html_escaped(client, experiment_root):
     sidecar = (
         experiment_root
