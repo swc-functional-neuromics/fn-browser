@@ -140,3 +140,43 @@ def test_missing_derivatives_dir(tmp_path):
 
     assert list_derivatives(tmp_path) == []
 
+
+def test_metadata_path_is_first_channels_json(experiment_root):
+    derivatives = {d.key: d for d in list_derivatives(experiment_root)}
+    sub_001 = derivatives[("sub-001_id-A", "ses-01", "funcimg", "z-stack")]
+
+    # green sorts before red; the two files differ only in "channel".
+    assert sub_001.metadata_path() == sub_001.path / "green.json"
+
+
+def test_metadata_path_falls_back_to_next_channel(experiment_root):
+    derivatives = {d.key: d for d in list_derivatives(experiment_root)}
+    sub_001 = derivatives[("sub-001_id-A", "ses-01", "funcimg", "z-stack")]
+    (sub_001.path / "green.json").unlink()
+
+    assert sub_001.metadata_path() == sub_001.path / "red.json"
+
+
+def test_metadata_path_none_without_json(experiment_root):
+    derivatives = {d.key: d for d in list_derivatives(experiment_root)}
+    sub_001 = derivatives[("sub-001_id-A", "ses-01", "funcimg", "z-stack")]
+    (sub_001.path / "green.json").unlink()
+    (sub_001.path / "red.json").unlink()
+
+    assert sub_001.metadata_path() is None
+
+
+def test_metadata_path_none_without_channels(experiment_root):
+    derivatives = {d.key: d for d in list_derivatives(experiment_root)}
+    sub_002 = derivatives[("sub-002_id-B", "ses-01", "funcimg", "z-stack")]
+
+    assert sub_002.metadata_path() is None
+
+
+def test_slice_table_path(experiment_root):
+    derivatives = {d.key: d for d in list_derivatives(experiment_root)}
+    sub_001 = derivatives[("sub-001_id-A", "ses-01", "funcimg", "z-stack")]
+    assert sub_001.slice_table_path() == sub_001.path / "slices.csv"
+
+    sub_002 = derivatives[("sub-002_id-B", "ses-01", "funcimg", "z-stack")]
+    assert sub_002.slice_table_path() is None

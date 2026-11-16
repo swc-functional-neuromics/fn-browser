@@ -44,6 +44,20 @@ class Derivative:
         ]
         return {p.stem: p for p in sorted(files, key=lambda p: p.stem)}
 
+    def metadata_path(self) -> Path | None:
+        """The pipeline's <channel>.json next to the first channel that
+        has one. Every channel's JSON holds the same acquisition and
+        registration metadata (only its own channel number differs), so
+        one is enough for the whole derivative."""
+        candidates = (p.with_suffix(".json") for p in self.channels().values())
+        return next((p for p in candidates if p.is_file()), None)
+
+    def slice_table_path(self) -> Path | None:
+        """The pipeline's per-slice table, one per stack (shared by its
+        channels)."""
+        candidate = self.path / "slices.csv"
+        return candidate if candidate.is_file() else None
+
     def log_path(self) -> Path | None:
         """The newest zplanes2tiff_<date>_<time>.log here, or None. A
         folder holds one log per pipeline run; the timestamp in the name
