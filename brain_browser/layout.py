@@ -45,8 +45,12 @@ class Derivative:
         return {p.stem: p for p in sorted(files, key=lambda p: p.stem)}
 
     def log_path(self) -> Path | None:
-        candidate = self.path / "log.txt"
-        return candidate if candidate.is_file() else None
+        """The newest zplanes2tiff_<date>_<time>.log here, or None. A
+        folder holds one log per pipeline run; the timestamp in the name
+        sorts chronologically, so the last name is the latest run (file
+        mtimes aren't trusted, since copying data can reset them)."""
+        logs = sorted(p for p in self.path.glob("zplanes2tiff_*.log") if p.is_file())
+        return logs[-1] if logs else None
 
 
 def list_derivatives(root: Path) -> list[Derivative]:

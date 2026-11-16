@@ -17,6 +17,15 @@
     </h1>
   </form>
 
+  {% if run_failed %}
+    <p class="warning run-failed">
+      The latest pipeline run didn't succeed
+      ({{ result or "no Result line in its log" }}). Treat everything on
+      this page as dubious: it may come from an earlier run, or have been
+      only partly overwritten.
+    </p>
+  {% endif %}
+
   <div class="viewer">
     <div class="channels">
       {% for ch in channel_info %}
@@ -103,8 +112,21 @@
 
   <section class="processing-info">
     <h2>Processing log</h2>
-    <p class="commit">Commit: {{ commit_hash or "(none found)" }}</p>
-    {% if log_text %}
+    {% if log_text is none %}
+      <p class="warning">no log found</p>
+    {% else %}
+      <p class="commit">
+        Commit: {{ commit.hash if commit else "(none found)" }}
+        {% if commit and commit.uncommitted_changes %}<span class="warning">+ uncommitted changes</span>{% endif %}
+      </p>
+      <p class="result">
+        Result:
+        {% if run_failed %}
+          <span class="warning">{{ result or "no Result line" }}</span>
+        {% else %}
+          {{ result }}
+        {% endif %}
+      </p>
       <details>
         <summary>log</summary>
         <pre>{{ log_text }}</pre>

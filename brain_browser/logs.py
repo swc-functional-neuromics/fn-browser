@@ -1,25 +1,57 @@
 # This is a simple log reader that currently does nothing more than
-# read a file and parse it for a commit hash.
+# read a file and parse it for the commit it was produced from and the
+# run's result.
 
 import re
+from dataclasses import dataclass
 from pathlib import Path
 
-_COMMIT_HASH = re.compile(r"\b[0-9a-f]{40}\b")
+# Anchored to the pipeline's own "Toolbox commit:" line.
+# The hash may be abbreviated.
+_COMMIT_LINE = re.compile(r"^Toolbox commit: ([0-9a-f]{7,40})\b(.*)$", re.M)
+_RESULT_LINE = re.compile(r"^Result: (.*)$", re.M)
 
 
-def find_commit_hash(text: str) -> str | None:
-    """Best-effort first match of a 40-char lowercase hex string, tuned
-    to the one MATLAB pipeline's log format we've seen so far - not a
-    general log parser."""
-    match = _COMMIT_HASH.search(text)
-    return match.group(0) if match else None
+@dataclass(frozen=True)
+class Commit:
+    hash: str
+    # True when the pipeline ran from a working tree with uncommitted
+    # changes, so `hash` alone doesn't pin down the code that produced
+    # the output.
+    uncommitted_changes: bool
 
 
-def read_log(path: Path, max_lines: int = 5000) -> str:
-    """Decodes with errors replaced rather than raised, and keeps only
-    the last max_lines with a count of what got dropped, since a
-    pipeline log can run long and this is just for display."""
-    text = path.read_bytes().decode(errors="replace")
+def find_commit(text: str) -> Commit | None:
+    """The commit from the pipeline log's "Toolbox commit:" line, tuned
+    to the one MATLAB pipeline's log format - not a general log parser."""
+    match = _COMMIT_LINE.search(text)
+    if match is None:
+        return None
+    return Commit(
+        hash=match.group(1),
+        uncommitted_changes="uncommitted changes" in match.group(2),
+    )
+
+
+def find_result(text: str) -> str | None:
+    """What follows "Result: " on the log's closing line (it starts with
+    SUCCESS, FAILED or ERROR), or None if the run never got that far,
+    e.g. it was killed partway through."""
+    match = _RESULT_LINE.search(text)
+    return match.group(1).strip() if match else None
+
+
+def read_log(path: Path) -> str:
+    """The whole log, decoded with errors replaced rather than raised -
+    it's only searched and displayed, so a stray bad byte shouldn't stop
+    either."""
+    return path.read_bytes().decode(errors="replace")
+
+
+def trim_log(text: str, max_lines: int = 5000) -> str:
+    """The last max_lines of a log, with a count of what got dropped,
+    since a pipeline log can run long and this is just for display.
+    Search the untrimmed text: the commit line is near the top."""
     lines = text.splitlines()
     if len(lines) <= max_lines:
         return text

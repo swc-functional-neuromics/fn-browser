@@ -21,8 +21,11 @@ def experiment_root(tmp_path: Path) -> Path:
     # macOS writes these when copying onto a non-Apple filesystem (e.g. a
     # Ceph mount) — must never surface as a real channel.
     tifffile.imwrite(z_stack / "._green.tiff", green)
-    (z_stack / "log.txt").write_text(
-        "3184a102002a5843043f837fac6d9f04d717cddf"
+    (z_stack / "zplanes2tiff_2026-11-16_134532.log").write_text(
+        "zplanes2tiff started 16-Nov-2026 13:45:32\n"
+        "Toolbox commit: c094e58\n"
+        "Input: /path/to/experiment-root/rawdata/file_00001.tif, chan 2\n"
+        "Result: SUCCESS - saved red.tiff, green.tiff (00:05:30)\n"
     )
     # A subdirectory of z-stack/ itself, proving channels() doesn't
     # recurse — any file in here must never show up as a channel.

@@ -55,7 +55,7 @@
           </td>
           <td>{{ row.status }}</td>
           <td>{{ row.notes }}</td>
-          <td>{{ row.commit_hash or "" }}</td>
+          <td>{% if row.commit %}{{ row.commit.hash[:7] }}{% if row.commit.uncommitted_changes %} + uncommitted{% endif %}{% endif %}</td>
           <td>
             <form method="post" action="{{ row.open_folder_url }}">
               <button type="submit" class="open-folder" title="Open folder" aria-label="Open folder">{{ folder_icon() }}</button>

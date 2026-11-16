@@ -147,3 +147,7 @@ td {
 .open-folder:hover {
   color: #1a1a1a;
 }
+
+.warning {
+  color: #a33;
+}
