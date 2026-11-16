@@ -8,6 +8,17 @@
 
   let currentSlice = 0;
 
+  // The registration plot (absent when the derivative has no slice
+  // table). Its data-* attributes give the slice <-> x mapping in the
+  // SVG's own viewBox units.
+  const plot = document.querySelector(".registration-plot");
+  const plotCursor = plot && plot.querySelector(".slice-cursor");
+  const plotSlices = plot && parseInt(plot.dataset.nSlices, 10);
+  const plotLeft = plot && parseFloat(plot.dataset.plotLeft);
+  // Viewbox units per slice; max(..., 1) keeps a 1-slice table at the
+  // left edge, matching how the server drew it.
+  const plotStep = plot && parseFloat(plot.dataset.plotWidth) / Math.max(plotSlices - 1, 1);
+
   // "" in auto mode; "?low=X&high=Y" in manual mode, read live from the
   // panel's own radio/number inputs rather than tracked separately, so
   // there's one source of truth for a panel's contrast state.
@@ -53,7 +64,8 @@
   // The single place that moves the whole viewer to a given slice:
   // remembers it (so re-checking a channel later knows where to come
   // back to), updates every channel panel's image, updates the "x / y"
-  // readout text, and syncs the slice into the URL. Both the slider's
+  // readout text, moves the registration plot's cursor, and syncs the
+  // slice into the URL. Both the slider's
   // own "input" event and the keyboard handler below call this rather
   // than updating panels/the readout themselves, so there's one code
   // path for "the current slice changed."
@@ -64,6 +76,12 @@
     if (readout) {
       const max = parseInt(slider.max, 10);
       readout.textContent = (index + 1) + " / " + (max + 1);
+    }
+
+    if (plotCursor) {
+      const x = plotLeft + index * plotStep;
+      plotCursor.setAttribute("x1", x);
+      plotCursor.setAttribute("x2", x);
     }
 
     // Mirrored to the URL so reloading or sharing a link keeps the
@@ -81,6 +99,23 @@
   slider.addEventListener("input", () => {
     setSlice(parseInt(slider.value, 10));
   });
+
+  // Clicking the plot jumps to the slice nearest the click, so a spike
+  // spotted there can be looked at straight away. getScreenCTM converts
+  // the click from screen pixels into the SVG's viewBox units, which is
+  // what plotLeft/plotStep are in, whatever size the plot is drawn at.
+  if (plot) {
+    plot.addEventListener("click", (event) => {
+      const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(
+        plot.getScreenCTM().inverse()
+      );
+      const index = Math.round((point.x - plotLeft) / plotStep);
+      const max = Math.min(parseInt(slider.max, 10), plotSlices - 1);
+      const next = Math.min(max, Math.max(0, index));
+      slider.value = next;
+      setSlice(next);
+    });
+  }
 
   // Listens on the whole document, not just the slider, so arrow keys
   // scrub slices no matter where the page's focus happens to be -

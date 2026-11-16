@@ -367,3 +367,85 @@ def test_sidecar_markdown_link_injection_stripped(client, experiment_root):
     assert "click here" in html  # the link text itself is still shown
 
 
+
+def test_review_page_shows_acquisition_and_registration_tables(client):
+    html = client.get(REVIEW_URL).get_data(as_text=True)
+
+    assert re.search(r"<th[^>]*>Z-step</th>\s*<td>2 µm</td>", html)
+    assert re.search(r"<th[^>]*>Slices</th>\s*<td>5 of 6</td>", html)
+    assert re.search(r"<th[^>]*>sigma</th>\s*<td>2</td>", html)
+
+
+def test_review_page_shows_registration_plot(client):
+    html = client.get(REVIEW_URL).get_data(as_text=True)
+
+    assert '<svg class="registration-plot"' in html
+    assert 'data-n-slices="5"' in html.split('<svg class="registration-plot"')[1]
+
+
+def test_review_page_no_metadata_found(client, experiment_root):
+    (experiment_root / Z_STACK / "green.json").unlink()
+    (experiment_root / Z_STACK / "red.json").unlink()
+    (experiment_root / Z_STACK / "slices.csv").unlink()
+
+    html = client.get(REVIEW_URL).get_data(as_text=True)
+
+    assert "no metadata found" in html
+    assert "no slices.csv found" in html
+    assert "registration-plot" not in html
+
+
+def test_no_output_derivative_shows_missing_metadata(client):
+    html = client.get(NEXT_REVIEW_URL).get_data(as_text=True)
+
+    assert "no metadata found" in html
+    assert "no slices.csv found" in html
+    assert "no experimenter notes found" in html  # no rawdata folder at all
+
+
+def test_review_page_unreadable_metadata(client, experiment_root):
+    (experiment_root / Z_STACK / "green.json").write_text('{"SI": {')
+    (experiment_root / Z_STACK / "slices.csv").write_text("slice,zUm\n1,0\n")
+
+    response = client.get(REVIEW_URL)
+
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert "cannot read green.json" in html
+    assert "slices.csv has no shiftXPx column" in html
+
+
+def test_review_page_warns_on_averaged_frames(client, experiment_root):
+    path = experiment_root / Z_STACK / "green.json"
+    metadata = json.loads(path.read_text())
+    metadata["SI"]["hScan2D"]["logAverageFactor"] = 2
+    path.write_text(json.dumps(metadata))
+
+    html = client.get(REVIEW_URL).get_data(as_text=True)
+
+    assert "averaged" in html
+    assert "unreliable" in html
+
+
+def test_review_page_no_averaged_frames_warning_normally(client):
+    html = client.get(REVIEW_URL).get_data(as_text=True)
+
+    assert "unreliable" not in html
+
+
+def test_review_page_no_averaged_frames_warning_when_field_absent(client, experiment_root):
+    path = experiment_root / Z_STACK / "green.json"
+    metadata = json.loads(path.read_text())
+    del metadata["SI"]["hScan2D"]["logAverageFactor"]
+    path.write_text(json.dumps(metadata))
+
+    html = client.get(REVIEW_URL).get_data(as_text=True)
+
+    assert "unreliable" not in html
+
+
+def test_sidecar_is_behind_a_toggle(client):
+    html = client.get(REVIEW_URL).get_data(as_text=True)
+
+    details = re.search(r'<details class="sidecars">(.*?)</details>', html, re.S)
+    assert details and "Z-step: 2um" in details.group(1)

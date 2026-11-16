@@ -29,6 +29,8 @@ from brain_browser.imaging import (
 )
 from brain_browser.layout import Derivative, find_derivative, list_derivatives, rawdata_sidecars
 from brain_browser.logs import Commit, find_commit, find_result, read_log, trim_log
+from brain_browser.metadata import MetadataError, read_slice_table, read_stack_metadata
+from brain_browser.plot import registration_plot
 from brain_browser.qc import STATUSES, VERDICTS, QCReadError, QCRecord, read_qc, status, write_qc
 
 
@@ -263,6 +265,26 @@ def create_app(config_path: Path) -> Flask:
                 )
             )
 
+        # A missing or unreadable file shows as a message on the page
+        # rather than its section silently disappearing, so a folder with
+        # bad contents is visible as a problem.
+        metadata, metadata_problem = None, "no metadata found"
+        if (metadata_path := derivative.metadata_path()) is not None:
+            try:
+                metadata = read_stack_metadata(metadata_path)
+            except MetadataError as e:
+                metadata_problem = str(e)
+
+        plot_svg, slice_table_problem = None, "no slices.csv found"
+        if (slice_table_path := derivative.slice_table_path()) is not None:
+            try:
+                plot_svg = registration_plot(
+                    read_slice_table(slice_table_path),
+                    frames_per_slice=metadata.frames_per_slice if metadata else None,
+                )
+            except MetadataError as e:
+                slice_table_problem = str(e)
+
         sidecars_html = [
             _render_sidecar(p)
             for p in rawdata_sidecars(experiment.path, subject, session, datatype)
@@ -297,6 +319,10 @@ def create_app(config_path: Path) -> Flask:
             channel_info=channel_info,
             max_slices=max_slices,
             sidecars_html=sidecars_html,
+            metadata=metadata,
+            metadata_problem=metadata_problem,
+            plot_svg=plot_svg,
+            slice_table_problem=slice_table_problem,
             commit=commit,
             result=result,
             run_failed=run_failed,

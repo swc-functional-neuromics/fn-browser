@@ -79,9 +79,50 @@
     {% endif %}
   </div>
 
-  {% for html in sidecars_html %}
-    <div class="sidecar">{{ html | safe }}</div>
-  {% endfor %}
+  <section class="registration">
+    <h2>Registration</h2>
+    {# logAverageFactor other than 1: frames were averaged when saved, which the
+       pipeline currently misreads - nothing else in its output says so. #}
+    {% if metadata and metadata.log_average_factor not in (none, 1) %}
+      <p class="warning">
+        Frames were averaged when saved (logAverageFactor
+        {{ metadata.log_average_factor }}). The pipeline currently
+        misreads these stacks, so this derivative is unreliable.
+      </p>
+    {% endif %}
+    {% if plot_svg %}
+      {{ plot_svg | safe }}
+    {% else %}
+      <p class="warning">{{ slice_table_problem }}</p>
+    {% endif %}
+    {% if metadata %}
+      <div class="metadata-tables">
+        {% for title, rows in [("Acquisition", metadata.acquisition),
+                               ("Registration settings", metadata.registration)] %}
+          <table class="metadata">
+            <caption>{{ title }}</caption>
+            {% for label, value in rows %}
+              <tr>
+                <th scope="row">{{ label }}</th>
+                <td>{{ value }}</td>
+              </tr>
+            {% endfor %}
+          </table>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="warning">{{ metadata_problem }}</p>
+    {% endif %}
+  </section>
+
+  <details class="sidecars">
+    <summary>Experimenter notes</summary>
+    {% for html in sidecars_html %}
+      <div class="sidecar">{{ html | safe }}</div>
+    {% else %}
+      <p class="warning">no experimenter notes found</p>
+    {% endfor %}
+  </details>
 
   <section class="qc-section">
     <h2>QC record</h2>

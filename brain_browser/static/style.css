@@ -151,3 +151,101 @@ td {
 .warning {
   color: #a33;
 }
+
+.registration-plot {
+  display: block;
+  width: 100%;
+  max-width: 900px;
+  cursor: crosshair;
+  font-size: 11px;
+}
+
+.registration-plot .strip-title {
+  fill: #444;
+}
+
+.registration-plot .axis-label {
+  fill: #777;
+  font-size: 10px;
+  text-anchor: end;
+}
+
+/* The x-axis "1" starts at the plot's left edge, unlike the other
+   labels, which end there. */
+.registration-plot .first-slice {
+  text-anchor: start;
+}
+
+.registration-plot .zero-line {
+  stroke: #bbb;
+  stroke-dasharray: 3 3;
+}
+
+.registration-plot .strip-frame {
+  fill: none;
+  stroke: #ccc;
+}
+
+.registration-plot polyline {
+  fill: none;
+  stroke-width: 1.3;
+}
+
+.registration-plot .series-x {
+  stroke: #3b6fc4;
+}
+
+.registration-plot .legend-x {
+  fill: #3b6fc4;
+}
+
+.registration-plot .series-y {
+  stroke: #d9822b;
+}
+
+.registration-plot .legend-y {
+  fill: #d9822b;
+}
+
+.registration-plot .series-step {
+  fill: #888;
+}
+
+.registration-plot .series-frames {
+  stroke: #4a8a4a;
+}
+
+.registration-plot .slice-cursor {
+  stroke: #d33;
+  stroke-width: 1.5;
+}
+
+.metadata-tables {
+  display: flex;
+  flex-wrap: wrap;
+  /* Each table keeps its own height rather than stretching to match
+     the tallest, so a shorter table's rows stay evenly spaced. */
+  align-items: flex-start;
+  gap: 2rem;
+  margin-top: 1rem;
+}
+
+.metadata-tables table.metadata {
+  width: auto;
+  font-size: 0.9rem;
+}
+
+.metadata-tables caption {
+  text-align: left;
+  font-weight: 600;
+  padding-bottom: 0.3rem;
+}
+
+.metadata-tables th {
+  font-weight: normal;
+  color: #555;
+}
+
+details.sidecars {
+  margin: 1rem 0;
+}
