@@ -41,6 +41,13 @@ td {
   max-width: 100%;
 }
 
+/* Shrinks to the width of the channel images, so the slider below
+   them spans the images rather than the whole window. */
+.viewer {
+  width: fit-content;
+  max-width: 100%;
+}
+
 .viewer .channels {
   display: flex;
   flex-wrap: wrap;
@@ -48,7 +55,10 @@ td {
 }
 
 .viewer .channel-panel {
-  flex: 1 1 0;
+  /* Sizes each panel to its image (and header) rather than an equal
+     share of the row, so a height-capped image leaves no gap beside
+     it; it can still shrink when the window is narrower than both. */
+  flex: 0 1 auto;
   min-width: 250px;
   /* Gives the checkbox label and image each their own row, so the
      checkbox's position doesn't depend on the image's visibility. */
@@ -98,11 +108,15 @@ td {
 }
 
 .slice-control {
-  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
 }
 
+/* Takes whatever width the readout leaves, so the row ends flush
+   with the right edge of the images. */
 .slice-control input[type="range"] {
-  width: 80%;
+  flex: 1;
 }
 
 .qc-fields {
