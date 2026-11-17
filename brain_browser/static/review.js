@@ -61,20 +61,21 @@
     }
   }
 
-  // The single place that moves the whole viewer to a given slice:
-  // remembers it (so re-checking a channel later knows where to come
-  // back to), updates every channel panel's image, updates the "x / y"
-  // readout text, moves the registration plot's cursor, and syncs the
-  // slice into the URL. Both the slider's
-  // own "input" event and the keyboard handler below call this rather
-  // than updating panels/the readout themselves, so there's one code
-  // path for "the current slice changed."
-  function setSlice(index) {
+  // The single place that moves the whole viewer to a given slice.
+  // Clamps the index to the slider's range, then moves the slider,
+  // remembers the slice (so re-checking a channel later knows where to
+  // come back to), updates every channel panel's image and the "x / y"
+  // readout, moves the registration plot's cursor, and syncs the slice
+  // into the URL. Every way of changing slice calls this, so there's
+  // one code path for "the current slice changed."
+  function goToSlice(index) {
+    const max = parseInt(slider.max, 10);
+    index = Math.min(max, Math.max(0, index));
+    slider.value = index;
     currentSlice = index;
     panels.forEach((panel) => updatePanel(panel, index));
 
     if (readout) {
-      const max = parseInt(slider.max, 10);
       readout.textContent = (index + 1) + " / " + (max + 1);
     }
 
@@ -97,7 +98,7 @@
   }
 
   slider.addEventListener("input", () => {
-    setSlice(parseInt(slider.value, 10));
+    goToSlice(parseInt(slider.value, 10));
   });
 
   // Clicking the plot jumps to the slice nearest the click, so a spike
@@ -110,10 +111,10 @@
         plot.getScreenCTM().inverse()
       );
       const index = Math.round((point.x - plotLeft) / plotStep);
-      const max = Math.min(parseInt(slider.max, 10), plotSlices - 1);
-      const next = Math.min(max, Math.max(0, index));
-      slider.value = next;
-      setSlice(next);
+      // Capped at the plot's own last slice too, since a click in its
+      // right margin can land past it when the table has fewer slices
+      // than the slider.
+      goToSlice(Math.min(index, plotSlices - 1));
     });
   }
 
@@ -148,10 +149,7 @@
     // step size we just picked above (likewise a focused radio's own
     // arrow-key selection change).
     event.preventDefault();
-    const max = parseInt(slider.max, 10);
-    const next = Math.min(max, Math.max(0, parseInt(slider.value, 10) + step));
-    slider.value = next;
-    setSlice(next);
+    goToSlice(parseInt(slider.value, 10) + step);
   });
 
   // One show/hide checkbox per channel. `.closest(".channel-panel")`
@@ -218,8 +216,5 @@
   });
 
   const match = location.hash.match(/^#z=(\d+)$/);
-  const max = parseInt(slider.max, 10);
-  const initial = match ? Math.min(max, Math.max(0, parseInt(match[1], 10))) : 0;
-  slider.value = initial;
-  setSlice(initial);
+  goToSlice(match ? parseInt(match[1], 10) : 0);
 })();
