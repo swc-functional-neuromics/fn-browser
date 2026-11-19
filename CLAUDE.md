@@ -1,58 +1,24 @@
 # Working on brain-browser
 
-## Sandbox Python environment: never `.venv` inside this directory
+## No real experiment names or local paths in git
 
-The user works on this repo from their own Mac too, using their own
-Python tooling (`uv`) there, in the *same* directory a sandbox sees —
-this repo is mounted directly, not cloned, so there is exactly one
-`brain-browser/` and both sides see the same files. A `.venv/` created
-by a sandbox and a `.venv/` created by the user's own Mac tooling can't
-coexist at that path: whichever side runs `python -m venv .venv` (or
-`uv venv`) last silently overwrites the other's, and the result is
-often a venv whose Python binary belongs to the *other* OS/architecture
-and can't execute at all (this has already happened once).
-
-Create and use a venv **outside** this directory instead — e.g.
-`~/.venvs/brain-browser` in the sandbox's own home directory — and
-activate that. Never run `python -m venv .venv` or `uv venv` (no
-target directory) from inside `brain-browser/`.
-
-## Before anything else: no collaborator names or local paths in git
-
-This repo may eventually be made public. Real collaborator names and the
-project owner's own real home-directory path must never appear in
-anything committed — not in example configs, tests, docs, or code (and
-not in this file, which is why the actual strings aren't written here).
-
-The real strings to check for are whatever appears in the gitignored
-`experiments.json` at the repo root (read it directly — it exists on
-disk even though untracked) — that file's `path` and `name` values are
-exactly what must never leak. Before staging/committing anything, read
-that file and grep the diff case-insensitively for both the real name(s)
-and the real path(s) it contains. Use fictitious names/paths in anything
-committed instead (e.g. `example-experiment`, `/path/to/experiment-root`).
-
-Before ever pushing to a remote for the first time, or adding a new
-one, do the heavier version of this check: grep the *full* history
-(`git log --all -p`, plus commit messages and every filename ever
-committed, across every branch) rather than just the diff about to be
-staged. Confirmed clean this way right before this repo's first push
-to GitHub.
+Your `experiments.json` is gitignored because it holds real experiment
+names and local paths. None of those strings belong in anything
+committed: example configs, tests, docs, code or commit messages. Before
+committing, read `experiments.json` and grep the staged diff
+case-insensitively for its `name` and `path` values. Use placeholders
+instead (e.g. `example-experiment`, `/path/to/experiment-root`).
 
 ## Git workflow
 
-- The user makes the commits; propose a message (ending with a
-  `Co-Authored-By:` trailer) and wait to be asked to commit — don't
-  commit unprompted.
-- Branches: one per topic/feature, typically starting from the
-  previous one rather than from `main` — keeps history linear, so a
-  GitHub PR merges with "Rebase and merge" (not the default merge
-  commit) without conflicts. The original 6-task implementation plan
-  is complete; branches since then are organized by topic
-  (`security-hardening`, `python-tidy`, ...), not numbered tasks.
-- A GitHub remote exists (private, in a work org), with one PR per
-  branch. Each PR description says what it adds and why, grounded in
-  that branch's actual commits — not a generic summary.
+- Propose a commit message (ending with a `Co-Authored-By:` trailer)
+  and wait to be asked to commit; don't commit unprompted.
+- Branches: one per topic (`security-hardening`, `python-tidy`, ...),
+  typically starting from the previous one rather than from `main`.
+  That keeps history linear, so a PR merges with "Rebase and merge"
+  (not the default merge commit) without conflicts.
+- One PR per branch. Each PR description says what it adds and why,
+  grounded in that branch's actual commits, not a generic summary.
 - Several small, reviewed commits per task rather than one — e.g. bare
   scaffold, then tooling/decisions, then the feature itself. Check which
   files actually belong in *this* commit rather than staging everything
@@ -60,9 +26,9 @@ to GitHub.
 - Commit messages: no conventional-commit prefixes (`feat:` etc). Keep
   them self-contained — a reader shouldn't need to open another file to
   understand the change. Never name a not-yet-built component, a task
-  number, or anything that only exists in `docs/local/` (gitignored, so
-  invisible to that reader). Don't over-explain trivial changes (a
-  routine `.gitignore` addition doesn't need justification), and don't
+  number, or anything untracked (invisible to that reader). Don't
+  over-explain trivial changes (a routine `.gitignore` addition
+  doesn't need justification), and don't
   mention files that were never tracked by git (scratch/backup copies).
 - Describe new code at the level of what it *is* and does conceptually
   (e.g. "introduces X: one unit of Y, with a method to do Z"), not the
@@ -115,11 +81,11 @@ to GitHub.
   sequence pattern destructures directly into named bindings, removing
   manual indexing (`shape[0]`, `shape[1]`, ...), not just swapping the
   branching syntax.
-- **Pragmatic about edge cases, not exhaustive.** This is a small local
-  tool, not a hardened public service. Fix a demonstrated bug (a
-  plausible real input triggers it); don't defend against a merely
-  conceivable one. Document known, accepted limitations instead of
-  coding around every one.
+- **Pragmatic about edge cases, not exhaustive.** This is a small
+  single-user tool run locally, not a hardened networked service. Fix
+  a demonstrated bug (a plausible real input triggers it); don't
+  defend against a merely conceivable one. Document known, accepted
+  limitations instead of coding around every one.
 - **Tests should provably exercise the rule they claim to test** — check
   that removing the logic under test would actually make the test fail.
 - **Correct the record fully when reversing something** — docs, ADRs,
@@ -147,9 +113,11 @@ to GitHub.
 
 ## ADRs
 
-- `docs/adr/0001...` — committed, numbered in the order each decision's
-  implementing code landed, not necessarily task order.
-- `docs/adr/future/` — written but deliberately unnumbered and
-  untracked, parked until the task that implements them lands.
-- Use the `architecture-decision-record-skill` (installed under
-  `.claude/skills/`) when writing a new one — Nygard template by default.
+- `docs/adr/NNNN-...md`, numbered in the order each decision's
+  implementing code landed.
+- Commit an ADR only once the code it describes lands.
+- Use the Nygard template (Status, Context, Decision, Consequences) by
+  default. The [architecture-decision-record skill][adr-skill] helps
+  if you have it installed; it isn't part of this repo.
+
+[adr-skill]: https://github.com/architecture-decision-record/architecture-decision-record/tree/main/skills/architecture-decision-record-skill
