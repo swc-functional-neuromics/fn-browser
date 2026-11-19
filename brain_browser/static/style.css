@@ -41,6 +41,13 @@ td {
   max-width: 100%;
 }
 
+/* Shrinks to the width of the channel images, so the slider below
+   them spans the images rather than the whole window. */
+.viewer {
+  width: fit-content;
+  max-width: 100%;
+}
+
 .viewer .channels {
   display: flex;
   flex-wrap: wrap;
@@ -48,7 +55,10 @@ td {
 }
 
 .viewer .channel-panel {
-  flex: 1 1 0;
+  /* Sizes each panel to its image (and header) rather than an equal
+     share of the row, so a height-capped image leaves no gap beside
+     it; it can still shrink when the window is narrower than both. */
+  flex: 0 1 auto;
   min-width: 250px;
   /* Gives the checkbox label and image each their own row, so the
      checkbox's position doesn't depend on the image's visibility. */
@@ -98,11 +108,15 @@ td {
 }
 
 .slice-control {
-  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
 }
 
+/* Takes whatever width the readout leaves, so the row ends flush
+   with the right edge of the images. */
 .slice-control input[type="range"] {
-  width: 80%;
+  flex: 1;
 }
 
 .qc-fields {
@@ -121,4 +135,131 @@ td {
   margin-top: 1.5rem;
   padding-top: 1rem;
   border-top: 1px solid #ddd;
+}
+
+/* This button is meant to sit inline with surrounding text (e.g. inside
+   the review page's <h1>) and read like a glyph of that text, rather
+   than a separate boxed control - `font: inherit` carries the
+   surrounding font-size down to the icon below (buttons don't inherit
+   font by default), and the icon's ~0.7em height matches the cap
+   height of common system-ui fonts, so left on default baseline
+   alignment it spans baseline to cap-height like a capital letter. */
+.open-folder {
+  font: inherit;
+  background: none;
+  border: none;
+  padding: 0 0.2rem;
+  color: #555;
+  cursor: pointer;
+}
+
+.open-folder svg {
+  height: 0.7em;
+  width: 0.98em;
+}
+
+.open-folder:hover {
+  color: #1a1a1a;
+}
+
+.warning {
+  color: #a33;
+}
+
+.registration-plot {
+  display: block;
+  width: 100%;
+  max-width: 900px;
+  cursor: crosshair;
+  font-size: 11px;
+}
+
+.registration-plot .strip-title {
+  fill: #444;
+}
+
+.registration-plot .axis-label {
+  fill: #777;
+  font-size: 10px;
+  text-anchor: end;
+}
+
+/* The x-axis "1" starts at the plot's left edge, unlike the other
+   labels, which end there. */
+.registration-plot .first-slice {
+  text-anchor: start;
+}
+
+.registration-plot .zero-line {
+  stroke: #bbb;
+  stroke-dasharray: 3 3;
+}
+
+.registration-plot .strip-frame {
+  fill: none;
+  stroke: #ccc;
+}
+
+.registration-plot polyline {
+  fill: none;
+  stroke-width: 1.3;
+}
+
+.registration-plot .series-x {
+  stroke: #3b6fc4;
+}
+
+.registration-plot .legend-x {
+  fill: #3b6fc4;
+}
+
+.registration-plot .series-y {
+  stroke: #d9822b;
+}
+
+.registration-plot .legend-y {
+  fill: #d9822b;
+}
+
+.registration-plot .series-step {
+  fill: #888;
+}
+
+.registration-plot .series-frames {
+  stroke: #4a8a4a;
+}
+
+.registration-plot .slice-cursor {
+  stroke: #d33;
+  stroke-width: 1.5;
+}
+
+.metadata-tables {
+  display: flex;
+  flex-wrap: wrap;
+  /* Each table keeps its own height rather than stretching to match
+     the tallest, so a shorter table's rows stay evenly spaced. */
+  align-items: flex-start;
+  gap: 2rem;
+  margin-top: 1rem;
+}
+
+.metadata-tables table.metadata {
+  width: auto;
+  font-size: 0.9rem;
+}
+
+.metadata-tables caption {
+  text-align: left;
+  font-weight: 600;
+  padding-bottom: 0.3rem;
+}
+
+.metadata-tables th {
+  font-weight: normal;
+  color: #555;
+}
+
+details.sidecars {
+  margin: 1rem 0;
 }

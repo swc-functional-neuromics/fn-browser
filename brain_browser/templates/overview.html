@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_icons.html" import folder_icon %}
 {% block content %}
   <p class="summary">
     {{ rows|length }} derivative{{ "" if rows|length == 1 else "s" }}
@@ -26,6 +27,9 @@
           {% endif %}
           <div class="subject">{{ row.derivative.subject }}</div>
           <div class="status">{{ row.status }}</div>
+          <form method="post" action="{{ row.open_folder_url }}">
+            <button type="submit" class="open-folder" title="Open folder" aria-label="Open folder">{{ folder_icon() }}</button>
+          </form>
         </div>
       {% endfor %}
     </div>
@@ -38,6 +42,7 @@
         <th>Status</th>
         <th>Notes</th>
         <th>Commit</th>
+        <th></th>
       </tr>
       {% for row in rows %}
         <tr>
@@ -50,7 +55,12 @@
           </td>
           <td>{{ row.status }}</td>
           <td>{{ row.notes }}</td>
-          <td>{{ row.commit_hash or "" }}</td>
+          <td>{% if row.commit %}{{ row.commit.hash[:7] }}{% if row.commit.uncommitted_changes %} + uncommitted{% endif %}{% endif %}</td>
+          <td>
+            <form method="post" action="{{ row.open_folder_url }}">
+              <button type="submit" class="open-folder" title="Open folder" aria-label="Open folder">{{ folder_icon() }}</button>
+            </form>
+          </td>
         </tr>
       {% endfor %}
     </table>

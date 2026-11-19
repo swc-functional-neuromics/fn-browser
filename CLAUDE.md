@@ -88,6 +88,11 @@ to GitHub.
 - **Keyword arguments** for constructing a dataclass/object with 3+
   fields, especially same-typed ones — readability at the call site over
   brevity.
+- **Module-level constants go at the top**, right after the imports,
+  not next to the function that first uses them. The exception is a
+  constant built from something the module defines later (e.g.
+  `VERDICTS = tuple(Verdict)` after `class Verdict`), which has to
+  follow it.
 - **Comments and docstrings explain *why*, not *what*.** If a commit
   message would need a paragraph justifying why code is shaped a
   particular way, that reasoning belongs in a code comment instead —

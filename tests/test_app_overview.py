@@ -73,6 +73,14 @@ def _rows(html: str) -> list[str]:
     return html.split("<tr>")[1:]
 
 
+def _cards(html: str) -> list[str]:
+    """Grid-view HTML split into one chunk per card - each chunk runs up
+    to the next card's opening tag (or end of document for the last
+    one), so it's the whole card's content, not just whatever precedes
+    the first nested </div> inside it."""
+    return html.split('<div class="card">')[1:]
+
+
 def test_overview_table_rows(client):
     response = client.get("/e/exp/")
 
@@ -82,7 +90,8 @@ def test_overview_table_rows(client):
 
     sub_001_row = next(r for r in rows if "sub-001_id-A" in r)
     assert "unreviewed" in sub_001_row
-    assert "3184a10" in sub_001_row
+    assert "c094e58" in sub_001_row
+    assert "uncommitted" not in sub_001_row
 
     sub_002_row = next(r for r in rows if "sub-002_id-B" in r)
     assert "no-output" in sub_002_row
@@ -113,18 +122,19 @@ def test_overview_notes_truncated_and_escaped(client, experiment_root):
     )
 
 
-def test_overview_commit_hash_found_beyond_read_log_truncation(
+def test_overview_commit_found_beyond_trim_log_truncation(
     client, experiment_root
 ):
-    # Regression test: find_commit_hash must search the full log, not
-    # read_log's truncated display text - the hash sits on line 1 here,
-    # followed by far more than read_log's default max_lines, which
-    # would otherwise cut it away.
+    # Regression test: find_commit must search the full log, not
+    # trim_log's display text - the hash sits on line 1 here, followed
+    # by far more than trim_log's default max_lines, which would
+    # otherwise cut it away.
     log_path = (
         experiment_root
-        / "derivatives/sub-001_id-A/ses-01/funcimg/z-stack/log.txt"
+        / "derivatives/sub-001_id-A/ses-01/funcimg/z-stack"
+        / "zplanes2tiff_2026-11-16_134532.log"
     )
-    lines = ["3184a102002a5843043f837fac6d9f04d717cddf"]
+    lines = ["Toolbox commit: 3184a102002a5843043f837fac6d9f04d717cddf"]
     lines += [f"line {i}" for i in range(6000)]
     log_path.write_text("\n".join(lines))
 
@@ -133,6 +143,20 @@ def test_overview_commit_hash_found_beyond_read_log_truncation(
     html = response.get_data(as_text=True)
     sub_001_row = next(r for r in _rows(html) if "sub-001_id-A" in r)
     assert "3184a10" in sub_001_row
+
+
+def test_overview_flags_uncommitted_changes(client, experiment_root):
+    log_path = (
+        experiment_root
+        / "derivatives/sub-001_id-A/ses-01/funcimg/z-stack"
+        / "zplanes2tiff_2026-11-16_134532.log"
+    )
+    log_path.write_text("Toolbox commit: c094e58 (with uncommitted changes)\n")
+
+    html = client.get("/e/exp/").get_data(as_text=True)
+
+    sub_001_row = next(r for r in _rows(html) if "sub-001_id-A" in r)
+    assert "c094e58 + uncommitted" in sub_001_row
 
 
 def test_overview_grid_thumbnail_url_matches_derivative_url(client):
@@ -190,6 +214,20 @@ def test_overview_grid_thumbnail_url_escapes_channel_name(tmp_path):
 
     assert "my channel" not in src  # the raw, unescaped space
     assert client.get(src).status_code == 200
+
+
+def test_overview_table_row_has_open_folder_button(client):
+    html = client.get("/e/exp/").get_data(as_text=True)
+    row = next(r for r in _rows(html) if "sub-001_id-A" in r)
+
+    assert "open-folder" in row
+
+
+def test_overview_grid_card_has_open_folder_button(client):
+    html = client.get("/e/exp/?view=grid").get_data(as_text=True)
+    card = next(c for c in _cards(html) if "sub-001_id-A" in c)
+
+    assert "open-folder" in card
 
 
 def test_overview_shows_qc_unreadable(client, experiment_root):

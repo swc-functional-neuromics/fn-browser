@@ -1,0 +1,8 @@
+{% macro folder_icon() %}
+  {# viewBox is cropped to the shape's own bounds, so the <svg> box is
+     exactly the visible folder - CSS can then sit it on the text baseline
+     and size it to cap height with no empty margin skewing either. #}
+  <svg viewBox="1 3 14 10" width="14" height="10" aria-hidden="true">
+    <path d="M1 3h5l1 2h8v8h-14z" fill="currentColor" />
+  </svg>
+{% endmacro %}

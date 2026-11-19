@@ -1,3 +1,4 @@
+import subprocess
 from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime
@@ -27,7 +28,9 @@ from brain_browser.imaging import (
     stack_info,
 )
 from brain_browser.layout import Derivative, find_derivative, list_derivatives, rawdata_sidecars
-from brain_browser.logs import find_commit_hash, read_log
+from brain_browser.logs import Commit, find_commit, find_result, read_log, trim_log
+from brain_browser.metadata import MetadataError, read_slice_table, read_stack_metadata
+from brain_browser.plot import registration_plot
 from brain_browser.qc import STATUSES, VERDICTS, QCReadError, QCRecord, read_qc, status, write_qc
 
 
@@ -35,14 +38,6 @@ def derivative_url(exp: str, d: Derivative) -> str:
     """The URL this app links to for one derivative's own review page."""
     segments = (exp, d.subject, d.session, d.datatype, d.name)
     return "/e/" + "/".join(quote(s, safe="") for s in segments) + "/"
-
-
-def _find_commit_hash_in_log(log_path: Path) -> str | None:
-    """Searches the full log, not read_log's truncated display text -
-    the hash is usually near the top of the log, which read_log's "last
-    max_lines" truncation would otherwise cut away on a long log."""
-    full_text = log_path.read_bytes().decode(errors="replace")
-    return find_commit_hash(full_text)
 
 
 def _render_sidecar(path: Path) -> str:
@@ -105,8 +100,9 @@ class DerivativeRow:
     url: str
     status: str
     notes: str
-    commit_hash: str | None
+    commit: Commit | None
     thumb_url: str | None
+    open_folder_url: str
 
 
 def create_app(config_path: Path) -> Flask:
@@ -170,10 +166,8 @@ def create_app(config_path: Path) -> Flask:
             except QCReadError:
                 notes = ""
 
-            commit_hash = None
             log_path = d.log_path()
-            if log_path is not None:
-                commit_hash = _find_commit_hash_in_log(log_path)
+            commit = find_commit(read_log(log_path)) if log_path else None
 
             channels = d.channels()
             first_channel = next(iter(channels), None)
@@ -185,12 +179,13 @@ def create_app(config_path: Path) -> Flask:
                     url=url,
                     status=d_status,
                     notes=notes[:80],
-                    commit_hash=commit_hash[:7] if commit_hash else None,
+                    commit=commit,
                     thumb_url=(
                         f"{url}thumb/{quote(first_channel, safe='')}.png"
                         if first_channel
                         else None
                     ),
+                    open_folder_url=f"{url}open-folder",
                 )
             )
 
@@ -270,14 +265,43 @@ def create_app(config_path: Path) -> Flask:
                 )
             )
 
+        # A missing or unreadable file shows as a message on the page
+        # rather than its section silently disappearing, so a folder with
+        # bad contents is visible as a problem.
+        metadata, metadata_problem = None, "no metadata found"
+        if (metadata_path := derivative.metadata_path()) is not None:
+            try:
+                metadata = read_stack_metadata(metadata_path)
+            except MetadataError as e:
+                metadata_problem = str(e)
+
+        plot_svg, slice_table_problem = None, "no slices.csv found"
+        if (slice_table_path := derivative.slice_table_path()) is not None:
+            try:
+                plot_svg = registration_plot(
+                    read_slice_table(slice_table_path),
+                    frames_per_slice=metadata.frames_per_slice if metadata else None,
+                )
+            except MetadataError as e:
+                slice_table_problem = str(e)
+
         sidecars_html = [
             _render_sidecar(p)
             for p in rawdata_sidecars(experiment.path, subject, session, datatype)
         ]
 
         log_path = derivative.log_path()
-        commit_hash = _find_commit_hash_in_log(log_path) if log_path else None
-        log_text = read_log(log_path) if log_path else None
+        commit = result = log_text = None
+        if log_path is not None:
+            full_text = read_log(log_path)
+            commit, result = find_commit(full_text), find_result(full_text)
+            log_text = trim_log(full_text)
+        # A newer run that failed (or never finished) may have left the
+        # folder's outputs from an older run, or only partly overwritten,
+        # so nothing else on the page can be trusted to match this log.
+        run_failed = log_path is not None and (
+            result is None or not result.startswith("SUCCESS")
+        )
 
         try:
             record = read_qc(derivative.path)
@@ -295,7 +319,13 @@ def create_app(config_path: Path) -> Flask:
             channel_info=channel_info,
             max_slices=max_slices,
             sidecars_html=sidecars_html,
-            commit_hash=commit_hash,
+            metadata=metadata,
+            metadata_problem=metadata_problem,
+            plot_svg=plot_svg,
+            slice_table_problem=slice_table_problem,
+            commit=commit,
+            result=result,
+            run_failed=run_failed,
             log_text=log_text,
             record=record,
             updated_display=_format_timestamp(record.updated) if record.updated else "never",
@@ -359,6 +389,15 @@ def create_app(config_path: Path) -> Flask:
 
         low, high = contrast_range(arr)
         return jsonify(low=round(low), high=round(high))
+
+    @derivative_bp.route("/open-folder", methods=["POST"])
+    def open_folder(exp, subject, session, datatype, name):
+        """Opens the derivative's folder in Finder using `open`
+        (this is macOS only for now; Linux/Windows equivalents to be
+        added when we are in a position to test them)."""
+        _, derivative = _get_derivative(exp, subject, session, datatype, name)
+        subprocess.run(["open", str(derivative.path)])
+        return Response(status=204)
 
     @derivative_bp.route("/qc", methods=["POST"])
     def save_qc(exp, subject, session, datatype, name):

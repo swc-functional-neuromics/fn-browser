@@ -8,6 +8,89 @@
 
   let currentSlice = 0;
 
+  // ---------------------------------------------------------------
+  // Navigation: moving the whole viewer to a slice
+  // ---------------------------------------------------------------
+
+  // The single place that moves the whole viewer to a given slice.
+  // Clamps the index to the slider's range, then moves the slider,
+  // remembers the slice (so re-checking a channel later knows where to
+  // come back to), updates every channel panel's image and the "x / y"
+  // readout, moves the registration plot's cursor, and syncs the slice
+  // into the URL. Every way of changing slice calls this, so there's
+  // one code path for "the current slice changed."
+  function goToSlice(index) {
+    const max = parseInt(slider.max, 10);
+    index = Math.min(max, Math.max(0, index));
+    slider.value = index;
+    currentSlice = index;
+    panels.forEach((panel) => updatePanel(panel, index));
+
+    if (readout) {
+      readout.textContent = (index + 1) + " / " + (max + 1);
+    }
+
+    if (plotCursor) {
+      const x = plotLeft + index * plotStep;
+      plotCursor.setAttribute("x1", x);
+      plotCursor.setAttribute("x2", x);
+    }
+
+    // Mirrored to the URL so reloading or sharing a link keeps the
+    // slice position, and copied onto the form so saving a verdict
+    // (a full page navigation via the 303 redirect) doesn't lose it.
+    // replaceState, not a plain `location.hash =` assignment, so
+    // scrubbing through a few hundred slices doesn't fill up the
+    // browser's back-button history with one entry per slice.
+    history.replaceState(null, "", "#z=" + index);
+    if (form) {
+      form.action = form.action.split("#")[0] + location.hash;
+    }
+  }
+
+  slider.addEventListener("input", () => {
+    goToSlice(parseInt(slider.value, 10));
+  });
+
+  // Listens on the whole document, not just the slider, so arrow keys
+  // scrub slices no matter where the page's focus happens to be -
+  // you don't have to click the slider first.
+  document.addEventListener("keydown", (event) => {
+    const target = event.target;
+    // Text entry should type normally. The slider itself is also an
+    // <input>, but of type "range" - it must still reach the ±10
+    // shift-step logic below, not just its own native ±1 arrow
+    // handling, so it's deliberately not treated as text entry.
+    // Checkboxes and radios aren't either: a just-clicked channel or
+    // contrast-mode toggle keeps focus, and arrows should still scrub
+    // rather than move the radio selection.
+    const isTextEntry =
+      target.tagName === "TEXTAREA" ||
+      (target.tagName === "INPUT" && !["range", "checkbox", "radio"].includes(target.type));
+    if (isTextEntry) return;
+
+    // Left/right steps by 1 slice; holding Shift steps by 10, for
+    // scrubbing quickly through a long stack. Any other key falls
+    // through the `return` below and is left alone (e.g. Tab, Space).
+    let step = null;
+    if (event.key === "ArrowLeft") step = event.shiftKey ? -10 : -1;
+    if (event.key === "ArrowRight") step = event.shiftKey ? 10 : 1;
+    if (step === null) return;
+
+    // Stops the page from scrolling on arrow keys, and - when the
+    // slider itself has focus - stops the browser's own native ±1
+    // range-arrow handling from also firing and fighting with the
+    // step size we just picked above (likewise a focused radio's own
+    // arrow-key selection change).
+    event.preventDefault();
+    goToSlice(parseInt(slider.value, 10) + step);
+  });
+
+  // ---------------------------------------------------------------
+  // Channel panels: one per channel, each with its own image,
+  // show/hide checkbox, and contrast controls
+  // ---------------------------------------------------------------
+
   // "" in auto mode; "?low=X&high=Y" in manual mode, read live from the
   // panel's own radio/number inputs rather than tracked separately, so
   // there's one source of truth for a panel's contrast state.
@@ -49,75 +132,6 @@
       if (missing) missing.hidden = false;
     }
   }
-
-  // The single place that moves the whole viewer to a given slice:
-  // remembers it (so re-checking a channel later knows where to come
-  // back to), updates every channel panel's image, updates the "x / y"
-  // readout text, and syncs the slice into the URL. Both the slider's
-  // own "input" event and the keyboard handler below call this rather
-  // than updating panels/the readout themselves, so there's one code
-  // path for "the current slice changed."
-  function setSlice(index) {
-    currentSlice = index;
-    panels.forEach((panel) => updatePanel(panel, index));
-
-    if (readout) {
-      const max = parseInt(slider.max, 10);
-      readout.textContent = (index + 1) + " / " + (max + 1);
-    }
-
-    // Mirrored to the URL so reloading or sharing a link keeps the
-    // slice position, and copied onto the form so saving a verdict
-    // (a full page navigation via the 303 redirect) doesn't lose it.
-    // replaceState, not a plain `location.hash =` assignment, so
-    // scrubbing through a few hundred slices doesn't fill up the
-    // browser's back-button history with one entry per slice.
-    history.replaceState(null, "", "#z=" + index);
-    if (form) {
-      form.action = form.action.split("#")[0] + location.hash;
-    }
-  }
-
-  slider.addEventListener("input", () => {
-    setSlice(parseInt(slider.value, 10));
-  });
-
-  // Listens on the whole document, not just the slider, so arrow keys
-  // scrub slices no matter where the page's focus happens to be -
-  // you don't have to click the slider first.
-  document.addEventListener("keydown", (event) => {
-    const target = event.target;
-    // Text entry should type normally. The slider itself is also an
-    // <input>, but of type "range" - it must still reach the ±10
-    // shift-step logic below, not just its own native ±1 arrow
-    // handling, so it's deliberately not treated as text entry.
-    // Checkboxes and radios aren't either: a just-clicked channel or
-    // contrast-mode toggle keeps focus, and arrows should still scrub
-    // rather than move the radio selection.
-    const isTextEntry =
-      target.tagName === "TEXTAREA" ||
-      (target.tagName === "INPUT" && !["range", "checkbox", "radio"].includes(target.type));
-    if (isTextEntry) return;
-
-    // Left/right steps by 1 slice; holding Shift steps by 10, for
-    // scrubbing quickly through a long stack. Any other key falls
-    // through the `return` below and is left alone (e.g. Tab, Space).
-    let step = null;
-    if (event.key === "ArrowLeft") step = event.shiftKey ? -10 : -1;
-    if (event.key === "ArrowRight") step = event.shiftKey ? 10 : 1;
-    if (step === null) return;
-
-    // Stops the page from scrolling on arrow keys, and - when the
-    // slider itself has focus - stops the browser's own native ±1
-    // range-arrow handling from also firing and fighting with the
-    // step size we just picked above (likewise a focused radio's own
-    // arrow-key selection change).
-    event.preventDefault();
-    const max = parseInt(slider.max, 10);
-    const next = Math.min(max, Math.max(0, parseInt(slider.value, 10) + step));
-    slider.value = next;
-    setSlice(next);
-  });
 
   // One show/hide checkbox per channel. `.closest(".channel-panel")`
   // walks up from the checkbox to the panel it belongs to, since this
@@ -182,9 +196,44 @@
     });
   });
 
+  // ---------------------------------------------------------------
+  // Registration plot: a cursor that follows the slice, and
+  // click-to-jump
+  // ---------------------------------------------------------------
+
+  // Absent when the derivative has no slice table. Its data-*
+  // attributes give the slice <-> x mapping in the SVG's own viewBox
+  // units.
+  const plot = document.querySelector(".registration-plot");
+  const plotCursor = plot && plot.querySelector(".slice-cursor");
+  const plotSlices = plot && parseInt(plot.dataset.nSlices, 10);
+  const plotLeft = plot && parseFloat(plot.dataset.plotLeft);
+  // Viewbox units per slice; max(..., 1) keeps a 1-slice table at the
+  // left edge, matching how the server drew it.
+  const plotStep = plot && parseFloat(plot.dataset.plotWidth) / Math.max(plotSlices - 1, 1);
+
+  // Clicking the plot jumps to the slice nearest the click, so a spike
+  // spotted there can be looked at straight away. getScreenCTM converts
+  // the click from screen pixels into the SVG's viewBox units, which is
+  // what plotLeft/plotStep are in, whatever size the plot is drawn at.
+  if (plot) {
+    plot.addEventListener("click", (event) => {
+      const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(
+        plot.getScreenCTM().inverse()
+      );
+      const index = Math.round((point.x - plotLeft) / plotStep);
+      // Capped at the plot's own last slice too, since a click in its
+      // right margin can land past it when the table has fewer slices
+      // than the slider.
+      goToSlice(Math.min(index, plotSlices - 1));
+    });
+  }
+
+  // ---------------------------------------------------------------
+  // Start-up: the slice from the URL (#z=N), else the first. Runs
+  // last, since goToSlice reads the plot's constants above.
+  // ---------------------------------------------------------------
+
   const match = location.hash.match(/^#z=(\d+)$/);
-  const max = parseInt(slider.max, 10);
-  const initial = match ? Math.min(max, Math.max(0, parseInt(match[1], 10))) : 0;
-  slider.value = initial;
-  setSlice(initial);
+  goToSlice(match ? parseInt(match[1], 10) : 0);
 })();

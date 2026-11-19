@@ -9,6 +9,7 @@ from brain_browser.qc import read_qc
 
 REVIEW_URL = "/e/exp/sub-001_id-A/ses-01/funcimg/z-stack/"
 NEXT_REVIEW_URL = "/e/exp/sub-002_id-B/ses-01/funcimg/z-stack/"
+Z_STACK = "derivatives/sub-001_id-A/ses-01/funcimg/z-stack"
 
 
 def _nav_hrefs(html: str) -> list[str]:
@@ -24,7 +25,8 @@ def test_review_page_renders(client):
     assert "green" in html
     assert "red" in html
     assert "Z-step: 2um" in html  # the rendered sidecar
-    assert "Commit: 3184a102002a5843043f837fac6d9f04d717cddf" in html
+    assert "Commit: c094e58" in html
+    assert "uncommitted changes" not in html
     assert "<pre>" in html
 
     # 5 slices per channel -> slider max is 4 (0-indexed)
@@ -250,6 +252,91 @@ def test_no_output_derivative_page(client):
     html = response.get_data(as_text=True)
     assert "no-output" in html
     assert '<form' in html
+    assert "no log found" in html
+
+
+def _write_log(experiment_root, text):
+    (experiment_root / Z_STACK / "zplanes2tiff_2026-11-16_134532.log").write_text(text)
+
+
+def test_review_page_shows_run_result(client):
+    html = client.get(REVIEW_URL).get_data(as_text=True)
+
+    # The result line itself, not just the same text inside the log.
+    assert re.search(r'<p class="result">\s*Result:\s*SUCCESS', html)
+    assert "dubious" not in html
+
+
+def test_review_page_warns_when_run_failed(client, experiment_root):
+    _write_log(experiment_root, "Toolbox commit: c094e58\nResult: ERROR out of memory\n")
+
+    html = client.get(REVIEW_URL).get_data(as_text=True)
+
+    assert re.search(r'<p class="result">\s*Result:\s*<span class="warning">ERROR out of memory', html)
+    banner = re.search(r'<p class="warning run-failed">(.*?)</p>', html, re.S)
+    assert banner and "dubious" in banner.group(1)
+    # Above the viewer, so it's seen before anything it casts doubt on.
+    assert html.index("run-failed") < html.index('class="viewer"')
+
+
+def test_review_page_warns_when_run_never_finished(client, experiment_root):
+    _write_log(experiment_root, "Toolbox commit: c094e58\nRegistering slice 3 of 5\n")
+
+    html = client.get(REVIEW_URL).get_data(as_text=True)
+
+    assert "no Result line" in html
+    assert 'class="warning run-failed"' in html
+
+
+def test_review_page_no_run_warning_without_log(client):
+    # No log at all is already its own "no log found" message.
+    html = client.get(NEXT_REVIEW_URL).get_data(as_text=True)
+
+    assert "run-failed" not in html
+
+
+def test_review_page_commit_found_beyond_trim_log_truncation(client, experiment_root):
+    # The commit line is near the top; trim_log keeps only the end.
+    lines = ["Toolbox commit: c094e58"] + [f"line {i}" for i in range(6000)]
+    _write_log(experiment_root, "\n".join(lines))
+
+    html = client.get(REVIEW_URL).get_data(as_text=True)
+
+    assert "Commit: c094e58" in html
+    assert "earlier lines omitted" in html
+
+
+def test_review_page_flags_uncommitted_changes(client, experiment_root):
+    log_path = (
+        experiment_root
+        / "derivatives/sub-001_id-A/ses-01/funcimg/z-stack"
+        / "zplanes2tiff_2026-11-16_134532.log"
+    )
+    log_path.write_text("Toolbox commit: c094e58 (with uncommitted changes)\n")
+
+    html = client.get(REVIEW_URL).get_data(as_text=True)
+
+    assert "Commit: c094e58" in html
+    assert "uncommitted changes" in html
+
+
+def test_open_folder_runs_open_on_derivative_path(client, experiment_root, monkeypatch):
+    calls = []
+    monkeypatch.setattr("subprocess.run", lambda *args, **kwargs: calls.append(args))
+
+    response = client.post(REVIEW_URL + "open-folder")
+
+    assert response.status_code == 204
+    derivative_path = str(
+        experiment_root / "derivatives/sub-001_id-A/ses-01/funcimg/z-stack"
+    )
+    assert calls == [(["open", derivative_path],)]
+
+
+def test_review_page_has_open_folder_button(client):
+    html = client.get(REVIEW_URL).get_data(as_text=True)
+
+    assert f'action="{REVIEW_URL}open-folder"' in html
 
 
 def test_sidecar_html_escaped(client, experiment_root):
@@ -278,3 +365,87 @@ def test_sidecar_markdown_link_injection_stripped(client, experiment_root):
 
     assert "javascript:" not in html
     assert "click here" in html  # the link text itself is still shown
+
+
+
+def test_review_page_shows_acquisition_and_registration_tables(client):
+    html = client.get(REVIEW_URL).get_data(as_text=True)
+
+    assert re.search(r"<th[^>]*>Z-step</th>\s*<td>2 µm</td>", html)
+    assert re.search(r"<th[^>]*>Slices</th>\s*<td>5 of 6</td>", html)
+    assert re.search(r"<th[^>]*>sigma</th>\s*<td>2</td>", html)
+
+
+def test_review_page_shows_registration_plot(client):
+    html = client.get(REVIEW_URL).get_data(as_text=True)
+
+    assert '<svg class="registration-plot"' in html
+    assert 'data-n-slices="5"' in html.split('<svg class="registration-plot"')[1]
+
+
+def test_review_page_no_metadata_found(client, experiment_root):
+    (experiment_root / Z_STACK / "green.json").unlink()
+    (experiment_root / Z_STACK / "red.json").unlink()
+    (experiment_root / Z_STACK / "slices.csv").unlink()
+
+    html = client.get(REVIEW_URL).get_data(as_text=True)
+
+    assert "no metadata found" in html
+    assert "no slices.csv found" in html
+    assert "registration-plot" not in html
+
+
+def test_no_output_derivative_shows_missing_metadata(client):
+    html = client.get(NEXT_REVIEW_URL).get_data(as_text=True)
+
+    assert "no metadata found" in html
+    assert "no slices.csv found" in html
+    assert "no experimenter notes found" in html  # no rawdata folder at all
+
+
+def test_review_page_unreadable_metadata(client, experiment_root):
+    (experiment_root / Z_STACK / "green.json").write_text('{"SI": {')
+    (experiment_root / Z_STACK / "slices.csv").write_text("slice,zUm\n1,0\n")
+
+    response = client.get(REVIEW_URL)
+
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert "cannot read green.json" in html
+    assert "slices.csv has no shiftXPx column" in html
+
+
+def test_review_page_warns_on_averaged_frames(client, experiment_root):
+    path = experiment_root / Z_STACK / "green.json"
+    metadata = json.loads(path.read_text())
+    metadata["SI"]["hScan2D"]["logAverageFactor"] = 2
+    path.write_text(json.dumps(metadata))
+
+    html = client.get(REVIEW_URL).get_data(as_text=True)
+
+    assert "averaged" in html
+    assert "unreliable" in html
+
+
+def test_review_page_no_averaged_frames_warning_normally(client):
+    html = client.get(REVIEW_URL).get_data(as_text=True)
+
+    assert "unreliable" not in html
+
+
+def test_review_page_no_averaged_frames_warning_when_field_absent(client, experiment_root):
+    path = experiment_root / Z_STACK / "green.json"
+    metadata = json.loads(path.read_text())
+    del metadata["SI"]["hScan2D"]["logAverageFactor"]
+    path.write_text(json.dumps(metadata))
+
+    html = client.get(REVIEW_URL).get_data(as_text=True)
+
+    assert "unreliable" not in html
+
+
+def test_sidecar_is_behind_a_toggle(client):
+    html = client.get(REVIEW_URL).get_data(as_text=True)
+
+    details = re.search(r'<details class="sidecars">(.*?)</details>', html, re.S)
+    assert details and "Z-step: 2um" in details.group(1)

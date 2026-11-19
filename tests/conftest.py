@@ -8,6 +8,64 @@ import tifffile
 from brain_browser.app import create_app
 
 
+# Shaped like the pipeline's real <channel>.json output (values from a
+# real run), for the fixture's 5-slice stack. numSlices is 6 so a test
+# can tell slicesSaved (what's in the TIFF) apart from it.
+ZSTACK_METADATA = {
+    "SI": {
+        "VERSION_MAJOR": 2023,
+        "VERSION_MINOR": 0,
+        "hMotors": {"axesPosition": [6984.38, 6664.3, -48540.4]},
+        "hRoiManager": {
+            "imagingFovUm": [
+                [-101.25, -101.25],
+                [101.25, -101.25],
+                [101.25, 101.25],
+                [-101.25, 101.25],
+            ],
+            "linesPerFrame": 512,
+            "pixelsPerLine": 512,
+            "scanFrameRate": 30.0228,
+            "scanZoomFactor": 1,
+        },
+        "hScan2D": {"bidirectional": True, "logAverageFactor": 1},
+        "hStackManager": {
+            "actualStackZStepSize": 2,
+            "framesPerSlice": 100,
+            "numSlices": 6,
+            "stackEndPowerFraction": [],
+            "stackStartPowerFraction": [],
+        },
+    },
+    "epoch": [2026, 7, 2, 17, 42, 54.802],
+    "zplanes2stack": {
+        "input": {
+            "chan": 2,
+            "freq_cutoff": 0,
+            "refine": True,
+            "sigma": 2,
+            "needsBidiCorrection": True,
+        },
+        "derived": {
+            "slicesSaved": 5,
+            "cropEdgePixels": 30,
+            "pixelSizeUm": [0.3955078125, 0.3955078125],
+            "bidiShiftPixels": 1,
+            "channel": 2,
+        },
+    },
+}
+
+SLICES_CSV = (
+    "slice,zUm,shiftXPx,shiftYPx,stepXPx,stepYPx,framesAtZeroShiftWithinSlice\n"
+    "1,0,0,0,0,0,88\n"
+    "2,2,-0.5,-0.25,-0.5,-0.25,89\n"
+    "3,4,-0.5,-3.25,0,-3,94\n"
+    "4,6,NaN,-3.5,NaN,-0.25,84\n"
+    "5,8,-1,-4,-0.5,-0.5,90\n"
+)
+
+
 @pytest.fixture
 def experiment_root(tmp_path: Path) -> Path:
     root = tmp_path
@@ -21,8 +79,16 @@ def experiment_root(tmp_path: Path) -> Path:
     # macOS writes these when copying onto a non-Apple filesystem (e.g. a
     # Ceph mount) — must never surface as a real channel.
     tifffile.imwrite(z_stack / "._green.tiff", green)
-    (z_stack / "log.txt").write_text(
-        "3184a102002a5843043f837fac6d9f04d717cddf"
+    (z_stack / "green.json").write_text(json.dumps(ZSTACK_METADATA))
+    red_metadata = json.loads(json.dumps(ZSTACK_METADATA))
+    red_metadata["zplanes2stack"]["derived"]["channel"] = 1
+    (z_stack / "red.json").write_text(json.dumps(red_metadata))
+    (z_stack / "slices.csv").write_text(SLICES_CSV)
+    (z_stack / "zplanes2tiff_2026-11-16_134532.log").write_text(
+        "zplanes2tiff started 16-Nov-2026 13:45:32\n"
+        "Toolbox commit: c094e58\n"
+        "Input: /path/to/experiment-root/rawdata/file_00001.tif, chan 2\n"
+        "Result: SUCCESS - saved red.tiff, green.tiff (00:05:30)\n"
     )
     # A subdirectory of z-stack/ itself, proving channels() doesn't
     # recurse — any file in here must never show up as a channel.

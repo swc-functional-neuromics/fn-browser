@@ -1,15 +1,30 @@
 {% extends "base.html" %}
+{% from "_icons.html" import folder_icon %}
 {% block content %}
   <nav class="prev-next">
     {% if prev_url %}<a href="{{ prev_url }}">&laquo; prev</a>{% endif %}
     {% if next_url %}<a href="{{ next_url }}">next &raquo;</a>{% endif %}
   </nav>
 
-  <h1>
-    {{ derivative.subject }} / {{ derivative.session }} /
-    {{ derivative.datatype }}/{{ derivative.name }}
-    <span class="status">{{ status }}</span>
-  </h1>
+  {# The button sits inside the <h1> so it shares the heading's line box
+     and baseline, rather than being aligned against the h1 from outside. #}
+  <form method="post" action="{{ review_url }}open-folder">
+    <h1>
+      <button type="submit" class="open-folder" title="Open folder" aria-label="Open folder">{{ folder_icon() }}</button>
+      {{ derivative.subject }} / {{ derivative.session }} /
+      {{ derivative.datatype }}/{{ derivative.name }}
+      <span class="status">{{ status }}</span>
+    </h1>
+  </form>
+
+  {% if run_failed %}
+    <p class="warning run-failed">
+      The latest pipeline run didn't succeed
+      ({{ result or "no Result line in its log" }}). Treat everything on
+      this page as dubious: it may come from an earlier run, or have been
+      only partly overwritten.
+    </p>
+  {% endif %}
 
   <div class="viewer">
     <div class="channels">
@@ -64,9 +79,50 @@
     {% endif %}
   </div>
 
-  {% for html in sidecars_html %}
-    <div class="sidecar">{{ html | safe }}</div>
-  {% endfor %}
+  <section class="registration">
+    <h2>Registration</h2>
+    {# logAverageFactor other than 1: frames were averaged when saved, which the
+       pipeline currently misreads - nothing else in its output says so. #}
+    {% if metadata and metadata.log_average_factor not in (none, 1) %}
+      <p class="warning">
+        Frames were averaged when saved (logAverageFactor
+        {{ metadata.log_average_factor }}). The pipeline currently
+        misreads these stacks, so this derivative is unreliable.
+      </p>
+    {% endif %}
+    {% if plot_svg %}
+      {{ plot_svg | safe }}
+    {% else %}
+      <p class="warning">{{ slice_table_problem }}</p>
+    {% endif %}
+    {% if metadata %}
+      <div class="metadata-tables">
+        {% for title, rows in [("Acquisition", metadata.acquisition),
+                               ("Registration settings", metadata.registration)] %}
+          <table class="metadata">
+            <caption>{{ title }}</caption>
+            {% for label, value in rows %}
+              <tr>
+                <th scope="row">{{ label }}</th>
+                <td>{{ value }}</td>
+              </tr>
+            {% endfor %}
+          </table>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="warning">{{ metadata_problem }}</p>
+    {% endif %}
+  </section>
+
+  <details class="sidecars">
+    <summary>Experimenter notes</summary>
+    {% for html in sidecars_html %}
+      <div class="sidecar">{{ html | safe }}</div>
+    {% else %}
+      <p class="warning">no experimenter notes found</p>
+    {% endfor %}
+  </details>
 
   <section class="qc-section">
     <h2>QC record</h2>
@@ -97,8 +153,21 @@
 
   <section class="processing-info">
     <h2>Processing log</h2>
-    <p class="commit">Commit: {{ commit_hash or "(none found)" }}</p>
-    {% if log_text %}
+    {% if log_text is none %}
+      <p class="warning">no log found</p>
+    {% else %}
+      <p class="commit">
+        Commit: {{ commit.hash if commit else "(none found)" }}
+        {% if commit and commit.uncommitted_changes %}<span class="warning">+ uncommitted changes</span>{% endif %}
+      </p>
+      <p class="result">
+        Result:
+        {% if run_failed %}
+          <span class="warning">{{ result or "no Result line" }}</span>
+        {% else %}
+          {{ result }}
+        {% endif %}
+      </p>
       <details>
         <summary>log</summary>
         <pre>{{ log_text }}</pre>
