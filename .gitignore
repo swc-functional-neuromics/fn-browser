@@ -7,3 +7,4 @@ experiments.json
 .superpowers/
 .claude/settings.local.json
 /docs/local/
+.claude/skills/
