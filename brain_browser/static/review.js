@@ -103,6 +103,49 @@
     return "?low=" + encodeURIComponent(min.value) + "&high=" + encodeURIComponent(max.value);
   }
 
+  // Panel -> function that asks for a new image URL. Each panel has at
+  // most one image request in flight: while one is loading, newer URLs
+  // only replace `latest`, and that is requested once the current
+  // one finishes. Scrubbing then skips the slices passed over, rather
+  // than making the server read every one of them, which on slow
+  // storage left the image lagging behind the slider.
+  const requestImage = new Map();
+  panels.forEach((panel) => {
+    const img = panel.querySelector(".slice-img");
+    if (!img) return; // channel couldn't be displayed at all
+
+    // imgSrc: the URL the <img> is set to - on its way while loading,
+    // on screen once loaded. latest: the newest URL asked for, which
+    // imgSrc catches up to when the current image finishes.
+    // getAttribute gives the template's src as written (.src would make
+    // it absolute), to compare like with like against the URLs built
+    // in updatePanel. That src is already loading when this runs.
+    let imgSrc = img.getAttribute("src");
+    let latest = imgSrc;
+    let loading = !img.complete;
+
+    // Setting .src is what makes the browser fetch the slice's PNG
+    // (GET .../slice/<channel>/<index>.png). A URL equal to imgSrc
+    // isn't set again: the browser wouldn't refetch it, so no load
+    // event would arrive to clear `loading`.
+    const loadNext = () => {
+      loading = latest !== imgSrc;
+      if (loading) {
+        imgSrc = latest;
+        img.src = latest;
+      }
+    };
+    // Error too, so one failed slice (e.g. a 422) doesn't stop the
+    // panel requesting any more.
+    img.addEventListener("load", loadNext);
+    img.addEventListener("error", loadNext);
+
+    requestImage.set(panel, (url) => {
+      latest = url;
+      if (!loading) loadNext();
+    });
+  });
+
   // Shows one channel's image at the given slice index, or swaps in
   // the "missing" placeholder if that channel doesn't have that many
   // slices (channels can have different slice counts). `panel` is one
@@ -124,9 +167,7 @@
     if (index < nSlices) {
       img.hidden = false;
       if (missing) missing.hidden = true;
-      // Setting .src is what actually triggers the browser to fetch
-      // the new slice's PNG from the server (GET .../slice/<channel>/<index>.png).
-      img.src = panel.dataset.sliceBase + index + ".png" + contrastQuery(panel);
+      requestImage.get(panel)(panel.dataset.sliceBase + index + ".png" + contrastQuery(panel));
     } else {
       img.hidden = true;
       if (missing) missing.hidden = false;
