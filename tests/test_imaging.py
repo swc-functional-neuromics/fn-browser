@@ -1,4 +1,5 @@
 import io
+import os
 import warnings
 
 import numpy as np
@@ -6,6 +7,7 @@ import pytest
 import tifffile
 from PIL import Image
 
+from brain_browser import imaging
 from brain_browser.imaging import (
     StackInfo,
     UnsupportedStack,
@@ -92,6 +94,39 @@ def test_read_slice_returns_one_page(experiment_root):
 
     with pytest.raises(IndexError):
         read_slice(green, 5)
+
+
+def test_reads_share_one_open_file(tmp_path, monkeypatch):
+    path = tmp_path / "stack.tiff"
+    tifffile.imwrite(path, np.zeros((5, 8, 6), dtype=np.int16))
+    opened = []
+    real_tifffile = tifffile.TiffFile
+
+    def counting_tifffile(*args, **kwargs):
+        opened.append(args[0])
+        return real_tifffile(*args, **kwargs)
+
+    monkeypatch.setattr(imaging.tifffile, "TiffFile", counting_tifffile)
+
+    stack_info(path)
+    read_slice(path, 1)
+    read_slice(path, 3)
+
+    assert opened == [path]
+
+
+def test_read_slice_sees_regenerated_file(tmp_path):
+    # Same shape and dtype, so the same file size: only the
+    # modification time tells the two versions apart.
+    path = tmp_path / "stack.tiff"
+    tifffile.imwrite(path, np.zeros((5, 8, 6), dtype=np.int16))
+    read_slice(path, 0)
+    mtime_ns = path.stat().st_mtime_ns
+
+    tifffile.imwrite(path, np.ones((5, 8, 6), dtype=np.int16))
+    os.utime(path, ns=(mtime_ns + 1_000_000_000, mtime_ns + 1_000_000_000))
+
+    assert np.all(read_slice(path, 0) == 1)
 
 
 def test_read_slice_truncated_pixel_data_unsupported(tmp_path):
