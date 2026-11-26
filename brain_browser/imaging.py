@@ -1,4 +1,6 @@
+import functools
 import io
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -6,9 +8,39 @@ import numpy as np
 import tifffile
 from PIL import Image
 
+# Enough for every channel of a handful of recently viewed derivatives.
+_OPEN_TIFF_LIMIT = 16
+
 
 class UnsupportedStack(Exception):
     pass
+
+
+@functools.lru_cache(maxsize=_OPEN_TIFF_LIMIT)
+def _open_cached(
+    path: Path, mtime_ns: int, size: int
+) -> tuple[tifffile.TiffFile, threading.Lock]:
+    # mtime_ns and size are only part of the cache key, so a regenerated
+    # file is reopened instead of read using the old file's page
+    # positions. A file dropped from the cache isn't closed explicitly;
+    # it's closed when garbage-collected.
+    return tifffile.TiffFile(path), threading.Lock()
+
+
+def _open(path: Path) -> tuple[tifffile.TiffFile, threading.Lock]:
+    """The TiffFile for `path`, held open by _open_cached's cache across
+    requests, plus a lock to hold while using it. Keeping it open is
+    what makes reads fast: each page's header only says where the next
+    one is, so the first read of a stack walks every header (hundreds
+    of small reads, slow on network storage), and an open TiffFile
+    remembers where they all are. After that, one slice costs three
+    reads. The lock is because Flask serves requests on several
+    threads, and two requests for the same file can overlap (e.g. the
+    next slice requested before the last one is read, or a contrast
+    request alongside a slice request); a shared file handle's
+    seek-then-read isn't thread-safe."""
+    st = path.stat()
+    return _open_cached(path, st.st_mtime_ns, st.st_size)
 
 
 @dataclass(frozen=True)
@@ -32,7 +64,8 @@ def stack_info(path: Path) -> StackInfo:
     raises UnsupportedStack, so a caller can show "can't display" for
     one channel without the whole page failing."""
     try:
-        with tifffile.TiffFile(path) as tf:
+        tf, lock = _open(path)
+        with lock:
             series = tf.series[0]
             shape = series.shape
             dtype = str(series.dtype)
@@ -73,7 +106,9 @@ def read_slice(path: Path, index: int) -> np.ndarray:
     check doesn't catch this case, since the headers it looks at are
     still there - so that's turned into UnsupportedStack here instead."""
     try:
-        return tifffile.imread(path, key=index)
+        tf, lock = _open(path)
+        with lock:
+            return tf.pages[index].asarray()
     except IndexError:
         raise
     except Exception as e:

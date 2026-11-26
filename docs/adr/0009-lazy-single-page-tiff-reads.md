@@ -16,7 +16,8 @@ displayed one page at a time.
 
 `tifffile` supports reading a single page's data without decoding the
 rest of the file, via `TiffFile(path).series[0].shape`/`.dtype` for
-metadata and `tifffile.imread(path, key=index)` for one page's pixels.
+metadata and `TiffFile(path).pages[index].asarray()` for one page's
+pixels.
 
 ## Decision
 
@@ -24,7 +25,7 @@ metadata and `tifffile.imread(path, key=index)` for one page's pixels.
 never pixel data — including the checks needed to catch a truncated or
 misidentified file before any pixel read is attempted (see
 Consequences). `read_slice` reads exactly one page via
-`tifffile.imread(..., key=index)`, and turns any failure other than a
+`pages[index].asarray()`, and turns any failure other than a
 genuine out-of-range index into `UnsupportedStack`. Nothing in
 `brain_browser/imaging.py` loads a whole stack into memory at once.
 
@@ -35,6 +36,13 @@ genuine out-of-range index into `UnsupportedStack`. Nothing in
   frame) — this scales with frame size, not with how many slices a
   stack has, so it doesn't grow as stacks gain more slices, only if
   frames themselves get larger.
+- Both functions share one `TiffFile` per file, kept open across
+  requests (up to 16 files, reopened when a file's modification time
+  or size changes). Opening a ScanImage stack walks every page's
+  header, hundreds of small reads that are slow on network storage;
+  an open file remembers where the pages are, so a slice then costs
+  three reads. The open files
+  hold page headers, not pixel data, so memory use stays as above.
 - Both functions raise `UnsupportedStack` for more than just a shape
   mismatch: `stack_info` also catches a file whose page count doesn't
   match what its own shape metadata claims (a truncated file) and a
