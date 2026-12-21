@@ -25,7 +25,8 @@ pip install -e .
 
 Copy `experiments.example.json` to `experiments.json` and point it at
 one or more experiment directories (absolute paths, or relative to
-`experiments.json` itself):
+`experiments.json` itself). Each must be laid out as described in
+[docs/data-layout.md](docs/data-layout.md):
 
 ```
 cp experiments.example.json experiments.json
