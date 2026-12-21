@@ -2,7 +2,7 @@
 {% from "_icons.html" import folder_icon %}
 {% block content %}
   <p class="summary">
-    {{ rows|length }} derivative{{ "" if rows|length == 1 else "s" }}
+    {{ rows|length }} stack{{ "" if rows|length == 1 else "s" }}
     {%- if status_counts %}:
       {% for s, count in status_counts -%}
         {{ count }} {{ s }}{{ ", " if not loop.last else "" }}
@@ -21,11 +21,11 @@
           {% if row.thumb_url %}
             <a href="{{ row.url }}">
               <img src="{{ row.thumb_url }}"
-                   alt="{{ row.derivative.name }} thumbnail"
+                   alt="{{ row.stack.name }} thumbnail"
                    onerror="this.outerHTML='preview unavailable'">
             </a>
           {% endif %}
-          <div class="subject">{{ row.derivative.subject }}</div>
+          <div class="subject">{{ row.stack.subject }}</div>
           <div class="status">{{ row.status }}</div>
           <form method="post" action="{{ row.open_folder_url }}">
             <button type="submit" class="open-folder" title="Open folder" aria-label="Open folder">{{ folder_icon() }}</button>
@@ -38,7 +38,7 @@
       <tr>
         <th>Subject</th>
         <th>Session</th>
-        <th>Derivative</th>
+        <th>Stack</th>
         <th>Status</th>
         <th>Notes</th>
         <th>Commit</th>
@@ -46,11 +46,11 @@
       </tr>
       {% for row in rows %}
         <tr>
-          <td>{{ row.derivative.subject }}</td>
-          <td>{{ row.derivative.session }}</td>
+          <td>{{ row.stack.subject }}</td>
+          <td>{{ row.stack.session }}</td>
           <td>
             <a href="{{ row.url }}">
-              {{ row.derivative.datatype }}/{{ row.derivative.name }}
+              {{ row.stack.datatype }}/{{ row.stack.name }}
             </a>
           </td>
           <td>{{ row.status }}</td>

@@ -27,15 +27,15 @@ from brain_browser.imaging import (
     slice_png,
     stack_info,
 )
-from brain_browser.layout import Derivative, find_derivative, list_derivatives
+from brain_browser.layout import Stack, find_stack, list_stacks
 from brain_browser.logs import Commit, find_commit, find_result, read_log, trim_log
 from brain_browser.metadata import MetadataError, read_slice_table, read_stack_metadata
 from brain_browser.plot import registration_plot
 from brain_browser.qc import STATUSES, VERDICTS, QCReadError, QCRecord, read_qc, status, write_qc
 
 
-def derivative_url(exp: str, d: Derivative) -> str:
-    """The URL this app links to for one derivative's own review page."""
+def stack_url(exp: str, d: Stack) -> str:
+    """The URL this app links to for one stack's own review page."""
     segments = (exp, d.subject, d.session, d.datatype, d.name)
     return "/e/" + "/".join(quote(s, safe="") for s in segments) + "/"
 
@@ -92,11 +92,11 @@ class ChannelInfo:
 
 
 @dataclass
-class DerivativeRow:
+class StackRow:
     """One row of the overview page - the table and grid views both
     iterate the same list of these."""
 
-    derivative: Derivative
+    stack: Stack
     url: str
     status: str
     notes: str
@@ -119,18 +119,18 @@ def create_app(config_path: Path) -> Flask:
             abort(404)
         return experiment
 
-    def _get_derivative(exp, subject, session, datatype, name):
-        """Experiment + Derivative for a set of URL segments, or 404 -
+    def _get_stack(exp, subject, session, datatype, name):
+        """Experiment + Stack for a set of URL segments, or 404 -
         shared by every route below that takes these same five
         segments, so the 404 behavior only has to be right in one
         place."""
         experiment = _get_available_experiment(exp)
-        derivative = find_derivative(
+        stack = find_stack(
             experiment.path, subject, session, datatype, name
         )
-        if derivative is None:
+        if stack is None:
             abort(404)
-        return experiment, derivative
+        return experiment, stack
 
     @app.route("/")
     def index():
@@ -147,16 +147,16 @@ def create_app(config_path: Path) -> Flask:
         experiment = _get_available_experiment(exp)
 
         view = request.args.get("view", "table")
-        derivatives = list_derivatives(experiment.path)
+        stacks = list_stacks(experiment.path)
 
         rows = []
         status_counts = Counter()
-        for d in derivatives:
+        for d in stacks:
             # status() and this both read the QC record separately - two reads
             # per row (and, on a corrupt file, status() raises nothing
             # while this does, so the row still renders with empty
             # notes). Fine at this app's expected scale (dozens of
-            # derivatives per experiment root); revisit if this page's
+            # stacks per experiment root); revisit if this page's
             # read volume ever actually matters.
             d_status = status(d)
             status_counts[d_status] += 1
@@ -171,11 +171,11 @@ def create_app(config_path: Path) -> Flask:
 
             channels = d.channels()
             first_channel = next(iter(channels), None)
-            url = derivative_url(exp, d)
+            url = stack_url(exp, d)
 
             rows.append(
-                DerivativeRow(
-                    derivative=d,
+                StackRow(
+                    stack=d,
                     url=url,
                     status=d_status,
                     notes=notes[:80],
@@ -195,7 +195,7 @@ def create_app(config_path: Path) -> Flask:
             view=view,
             rows=rows,
             # A plain Counter iterates in whatever order statuses were
-            # first encountered walking `derivatives`, which varies run
+            # first encountered walking `stacks`, which varies run
             # to run - listing in a fixed order instead so the summary
             # line doesn't shuffle around.
             status_counts=[
@@ -203,20 +203,20 @@ def create_app(config_path: Path) -> Flask:
             ],
         )
 
-    # Every route below operates on one derivative, addressed by the
+    # Every route below operates on one stack, addressed by the
     # same five URL segments - grouped under one Blueprint so that
     # shared prefix is written once instead of once per route.
-    derivative_bp = Blueprint(
-        "derivative",
+    stack_bp = Blueprint(
+        "stack",
         __name__,
         url_prefix="/e/<exp>/<subject>/<session>/<datatype>/<name>",
     )
 
-    @derivative_bp.route("/thumb/<channel>.png")
+    @stack_bp.route("/thumb/<channel>.png")
     def thumb(exp, subject, session, datatype, name, channel):
-        _, derivative = _get_derivative(exp, subject, session, datatype, name)
+        _, stack = _get_stack(exp, subject, session, datatype, name)
 
-        channels = derivative.channels()
+        channels = stack.channels()
         if channel not in channels:
             abort(404)
 
@@ -228,26 +228,26 @@ def create_app(config_path: Path) -> Flask:
 
         return Response(png, mimetype="image/png")
 
-    @derivative_bp.route("/")
+    @stack_bp.route("/")
     def review(exp, subject, session, datatype, name):
-        experiment, derivative = _get_derivative(
+        experiment, stack = _get_stack(
             exp, subject, session, datatype, name
         )
-        review_url = derivative_url(exp, derivative)
+        review_url = stack_url(exp, stack)
 
-        derivatives = list_derivatives(experiment.path)
-        keys = [d.key for d in derivatives]
-        idx = keys.index(derivative.key)
-        prev_url = derivative_url(exp, derivatives[idx - 1]) if idx > 0 else None
+        stacks = list_stacks(experiment.path)
+        keys = [d.key for d in stacks]
+        idx = keys.index(stack.key)
+        prev_url = stack_url(exp, stacks[idx - 1]) if idx > 0 else None
         next_url = (
-            derivative_url(exp, derivatives[idx + 1])
-            if idx < len(derivatives) - 1
+            stack_url(exp, stacks[idx + 1])
+            if idx < len(stacks) - 1
             else None
         )
 
         channel_info = []
         max_slices = 0
-        for channel_name, path in derivative.channels().items():
+        for channel_name, path in stack.channels().items():
             try:
                 info = stack_info(path)
             except UnsupportedStack as e:
@@ -269,14 +269,14 @@ def create_app(config_path: Path) -> Flask:
         # rather than its section silently disappearing, so a folder with
         # bad contents is visible as a problem.
         metadata, metadata_problem = None, "no metadata found"
-        if (metadata_path := derivative.metadata_path()) is not None:
+        if (metadata_path := stack.metadata_path()) is not None:
             try:
                 metadata = read_stack_metadata(metadata_path)
             except MetadataError as e:
                 metadata_problem = str(e)
 
         plot_svg, slice_table_problem = None, "no slice table found"
-        if (slice_table_path := derivative.slice_table_path()) is not None:
+        if (slice_table_path := stack.slice_table_path()) is not None:
             try:
                 plot_svg = registration_plot(
                     read_slice_table(slice_table_path),
@@ -285,9 +285,9 @@ def create_app(config_path: Path) -> Flask:
             except MetadataError as e:
                 slice_table_problem = str(e)
 
-        sidecars_html = [_render_sidecar(p) for p in derivative.sidecars()]
+        sidecars_html = [_render_sidecar(p) for p in stack.sidecars()]
 
-        log_path = derivative.log_path()
+        log_path = stack.log_path()
         commit = result = log_text = None
         if log_path is not None:
             full_text = read_log(log_path)
@@ -301,7 +301,7 @@ def create_app(config_path: Path) -> Flask:
         )
 
         try:
-            record = read_qc(derivative.qc_path())
+            record = read_qc(stack.qc_path())
             qc_unreadable = False
         except QCReadError:
             record = QCRecord()
@@ -309,7 +309,7 @@ def create_app(config_path: Path) -> Flask:
 
         return render_template(
             "review.html",
-            derivative=derivative,
+            stack=stack,
             review_url=review_url,
             prev_url=prev_url,
             next_url=next_url,
@@ -328,14 +328,14 @@ def create_app(config_path: Path) -> Flask:
             updated_display=_format_timestamp(record.updated) if record.updated else "never",
             qc_unreadable=qc_unreadable,
             verdicts=VERDICTS,
-            status=status(derivative),
+            status=status(stack),
         )
 
-    @derivative_bp.route("/slice/<channel>/<int:index>.png")
+    @stack_bp.route("/slice/<channel>/<int:index>.png")
     def slice_image(exp, subject, session, datatype, name, channel, index):
-        _, derivative = _get_derivative(exp, subject, session, datatype, name)
+        _, stack = _get_stack(exp, subject, session, datatype, name)
 
-        channels = derivative.channels()
+        channels = stack.channels()
         if channel not in channels:
             abort(404)
 
@@ -366,13 +366,13 @@ def create_app(config_path: Path) -> Flask:
 
         return Response(png, mimetype="image/png")
 
-    @derivative_bp.route("/contrast/<channel>/<int:index>.json")
+    @stack_bp.route("/contrast/<channel>/<int:index>.json")
     def slice_contrast(exp, subject, session, datatype, name, channel, index):
         """What auto mode would pick for one slice - used to seed manual
         mode's starting min/max when the user switches a channel to it."""
-        _, derivative = _get_derivative(exp, subject, session, datatype, name)
+        _, stack = _get_stack(exp, subject, session, datatype, name)
 
-        channels = derivative.channels()
+        channels = stack.channels()
         if channel not in channels:
             abort(404)
 
@@ -387,18 +387,18 @@ def create_app(config_path: Path) -> Flask:
         low, high = contrast_range(arr)
         return jsonify(low=round(low), high=round(high))
 
-    @derivative_bp.route("/open-folder", methods=["POST"])
+    @stack_bp.route("/open-folder", methods=["POST"])
     def open_folder(exp, subject, session, datatype, name):
-        """Opens the derivative's folder in Finder using `open`
+        """Opens the stack's folder in Finder using `open`
         (this is macOS only for now; Linux/Windows equivalents to be
         added when we are in a position to test them)."""
-        _, derivative = _get_derivative(exp, subject, session, datatype, name)
-        subprocess.run(["open", str(derivative.path)])
+        _, stack = _get_stack(exp, subject, session, datatype, name)
+        subprocess.run(["open", str(stack.path)])
         return Response(status=204)
 
-    @derivative_bp.route("/qc", methods=["POST"])
+    @stack_bp.route("/qc", methods=["POST"])
     def save_qc(exp, subject, session, datatype, name):
-        _, derivative = _get_derivative(exp, subject, session, datatype, name)
+        _, stack = _get_stack(exp, subject, session, datatype, name)
 
         verdict = request.form.get("verdict", "")
         # Distinguishes "notes" being omitted from the POST body (any
@@ -409,16 +409,16 @@ def create_app(config_path: Path) -> Flask:
         notes = request.form.get("notes")
         if notes is None:
             try:
-                notes = read_qc(derivative.qc_path()).notes
+                notes = read_qc(stack.qc_path()).notes
             except QCReadError:
                 notes = ""
         try:
-            write_qc(derivative.qc_path(), verdict, notes)
+            write_qc(stack.qc_path(), verdict, notes)
         except ValueError:
             abort(400)
 
-        return redirect(derivative_url(exp, derivative), code=303)
+        return redirect(stack_url(exp, stack), code=303)
 
-    app.register_blueprint(derivative_bp)
+    app.register_blueprint(stack_bp)
 
     return app

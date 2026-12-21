@@ -11,8 +11,8 @@
   <form method="post" action="{{ review_url }}open-folder">
     <h1>
       <button type="submit" class="open-folder" title="Open folder" aria-label="Open folder">{{ folder_icon() }}</button>
-      {{ derivative.subject }} / {{ derivative.session }} /
-      {{ derivative.datatype }}/{{ derivative.name }}
+      {{ stack.subject }} / {{ stack.session }} /
+      {{ stack.datatype }}/{{ stack.name }}
       <span class="status">{{ status }}</span>
     </h1>
   </form>
@@ -87,7 +87,7 @@
       <p class="warning">
         Frames were averaged when saved (logAverageFactor
         {{ metadata.log_average_factor }}). The pipeline currently
-        misreads these stacks, so this derivative is unreliable.
+        misreads such recordings, so this stack is unreliable.
       </p>
     {% endif %}
     {% if plot_svg %}

@@ -3,7 +3,7 @@ import os
 
 import pytest
 
-from brain_browser.layout import list_derivatives
+from brain_browser.layout import list_stacks
 from tests.conftest import STEM
 from brain_browser.qc import (
     VERDICTS,
@@ -175,9 +175,9 @@ def test_write_new_file_is_group_and_other_readable(tmp_path):
 
 
 def test_status(experiment_root):
-    derivatives = {d.key: d for d in list_derivatives(experiment_root)}
-    sub_001 = derivatives[("sub-001_id-A", "ses-001", "anat", STEM)]
-    sub_002 = derivatives[("sub-002_id-B", "ses-001", "anat", "sub-002_ses-001_data-zstack")]
+    stacks = {d.key: d for d in list_stacks(experiment_root)}
+    sub_001 = stacks[("sub-001_id-A", "ses-001", "anat", STEM)]
+    sub_002 = stacks[("sub-002_id-B", "ses-001", "anat", "sub-002_ses-001_data-zstack")]
 
     assert status(sub_002) == "no-output"
     assert status(sub_001) == "unreviewed"
@@ -190,8 +190,8 @@ def test_status(experiment_root):
 
 
 def test_status_no_output_takes_priority_over_qc_unreadable(experiment_root):
-    derivatives = {d.key: d for d in list_derivatives(experiment_root)}
-    sub_002 = derivatives[("sub-002_id-B", "ses-001", "anat", "sub-002_ses-001_data-zstack")]
+    stacks = {d.key: d for d in list_stacks(experiment_root)}
+    sub_002 = stacks[("sub-002_id-B", "ses-001", "anat", "sub-002_ses-001_data-zstack")]
 
     sub_002.qc_path().write_text("{not json")
 
@@ -199,8 +199,8 @@ def test_status_no_output_takes_priority_over_qc_unreadable(experiment_root):
 
 
 def test_status_qc_unreadable_for_unrecognized_verdict(experiment_root):
-    derivatives = {d.key: d for d in list_derivatives(experiment_root)}
-    sub_001 = derivatives[("sub-001_id-A", "ses-001", "anat", STEM)]
+    stacks = {d.key: d for d in list_stacks(experiment_root)}
+    sub_001 = stacks[("sub-001_id-A", "ses-001", "anat", STEM)]
 
     sub_001.qc_path().write_text(json.dumps({"verdict": "godo"}))
 

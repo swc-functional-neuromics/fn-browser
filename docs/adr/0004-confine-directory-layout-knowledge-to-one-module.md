@@ -65,4 +65,6 @@ Since ADR 0014, the QC record's file name depends on its stack's prefix
 (`<prefix>_data-qc.json`), so it is layout knowledge too: it's built in
 `layout.py` (`Derivative.qc_path()`), not appended by callers. The
 example above of a module adding its own fixed file name to
-`Derivative.path` no longer applies to the QC record.
+`Derivative.path` no longer applies to the QC record. `Derivative` has
+since been renamed `Stack`, as a reviewable unit is now a z-stack in
+`rawdata/` rather than a derivative.

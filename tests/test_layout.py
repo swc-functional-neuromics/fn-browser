@@ -2,8 +2,8 @@ import tifffile
 import numpy as np
 
 from brain_browser.layout import (
-    find_derivative,
-    list_derivatives,
+    find_stack,
+    list_stacks,
     unprocessed_sessions,
 )
 from tests.conftest import LOG, PREFIX, QC, SLICES, STACK_DIR, STEM, channel_file
@@ -13,13 +13,13 @@ SUB_002 = ("sub-002_id-B", "ses-001", "anat", "sub-002_ses-001_data-zstack")
 
 
 def _by_key(root):
-    return {d.key: d for d in list_derivatives(root)}
+    return {d.key: d for d in list_stacks(root)}
 
 
 def test_lists_stacks_by_stem(experiment_root):
     # sub-002 has only a failed run's log; the old derivatives/ layout,
     # the acquisition-only sub-003 and the dot-named folder don't count.
-    assert [d.key for d in list_derivatives(experiment_root)] == [SUB_001, SUB_002]
+    assert [d.key for d in list_stacks(experiment_root)] == [SUB_001, SUB_002]
 
 
 def test_stack_found_from_any_of_its_outputs(tmp_path):
@@ -36,7 +36,7 @@ def test_stack_found_from_any_of_its_outputs(tmp_path):
         folder.mkdir(parents=True)
         (folder / name).write_bytes(b"")
 
-        assert [d.name for d in list_derivatives(root)] == [STEM], name
+        assert [d.name for d in list_stacks(root)] == [STEM], name
 
 
 def test_unrelated_files_are_not_stacks(tmp_path):
@@ -53,7 +53,7 @@ def test_unrelated_files_are_not_stacks(tmp_path):
     ]:
         (folder / name).write_bytes(b"")
 
-    assert list_derivatives(tmp_path) == []
+    assert list_stacks(tmp_path) == []
 
 
 def test_two_runs_in_one_folder_are_two_stacks(tmp_path):
@@ -62,7 +62,7 @@ def test_two_runs_in_one_folder_are_two_stacks(tmp_path):
     for prefix in ["sub-001_ses-001_run-01", "sub-001_ses-001_run-02"]:
         (folder / f"{prefix}_data-slices.csv").write_bytes(b"")
 
-    assert [d.name for d in list_derivatives(tmp_path)] == [
+    assert [d.name for d in list_stacks(tmp_path)] == [
         "sub-001_ses-001_run-01_data-zstack",
         "sub-001_ses-001_run-02_data-zstack",
     ]
@@ -74,7 +74,7 @@ def test_misplaced_acquisition_folder_is_never_read(tmp_path):
     misplaced.mkdir(parents=True)
     (misplaced / channel_file("red")).write_bytes(b"")
 
-    assert list_derivatives(tmp_path) == []
+    assert list_stacks(tmp_path) == []
 
 
 def test_prefix(experiment_root):
@@ -114,7 +114,7 @@ def test_copy_alone_is_not_a_stack(tmp_path):
     folder.mkdir(parents=True)
     (folder / channel_file("red copy")).write_bytes(b"")
 
-    assert list_derivatives(tmp_path) == []
+    assert list_stacks(tmp_path) == []
 
 
 def test_channels_of_a_prefix_with_regex_characters(tmp_path):
@@ -124,7 +124,7 @@ def test_channels_of_a_prefix_with_regex_characters(tmp_path):
     folder.mkdir(parents=True)
     (folder / "old(1)_data-zstack_channel-red.tiff").write_bytes(b"")
 
-    assert [list(d.channels()) for d in list_derivatives(tmp_path)] == [["red"]]
+    assert [list(d.channels()) for d in list_stacks(tmp_path)] == [["red"]]
 
 
 def test_channels_ignore_metadata_without_its_tiff(experiment_root):
@@ -165,7 +165,7 @@ def test_log_path_only_this_stacks_logs(tmp_path):
     (folder / run_01).write_text("")
     (folder / run_02).write_text("")
 
-    assert [d.log_path().name for d in list_derivatives(tmp_path)] == [run_01, run_02]
+    assert [d.log_path().name for d in list_stacks(tmp_path)] == [run_01, run_02]
 
 
 def test_log_path_ignores_other_suffixes(experiment_root):
@@ -188,21 +188,21 @@ def test_qc_path(experiment_root):
     assert sub_001.qc_path() == experiment_root / STACK_DIR / QC
 
 
-def test_find_derivative_finds_a_real_one(experiment_root):
-    found = find_derivative(experiment_root, *SUB_001)
+def test_find_stack_finds_a_real_one(experiment_root):
+    found = find_stack(experiment_root, *SUB_001)
 
     assert found is not None
     assert found.key == SUB_001
 
 
-def test_find_derivative_rejects_unknown_and_traversal(experiment_root):
-    assert find_derivative(experiment_root, "sub-001_id-A", "ses-001", "anat", "unknown") is None
-    assert find_derivative(experiment_root, "..", "ses-001", "anat", STEM) is None
+def test_find_stack_rejects_unknown_and_traversal(experiment_root):
+    assert find_stack(experiment_root, "sub-001_id-A", "ses-001", "anat", "unknown") is None
+    assert find_stack(experiment_root, "..", "ses-001", "anat", STEM) is None
     # A naive implementation building root/"rawdata"/subject/session/datatype
     # would resolve these to real directories.
-    assert find_derivative(experiment_root, "sub-001_id-A", "ses-001", "..", STEM) is None
+    assert find_stack(experiment_root, "sub-001_id-A", "ses-001", "..", STEM) is None
     assert (
-        find_derivative(experiment_root, "sub-001_id-A", "ses-001", "anat", f"{PREFIX}_software-scanimage")
+        find_stack(experiment_root, "sub-001_id-A", "ses-001", "anat", f"{PREFIX}_software-scanimage")
         is None
     )
 
@@ -233,9 +233,9 @@ def test_sidecars_empty(experiment_root):
 
 
 def test_missing_rawdata_dir(tmp_path):
-    (tmp_path / "derivatives").mkdir()
+    (tmp_path / "stacks").mkdir()
 
-    assert list_derivatives(tmp_path) == []
+    assert list_stacks(tmp_path) == []
 
 
 def test_metadata_path_is_first_channels_json(experiment_root):

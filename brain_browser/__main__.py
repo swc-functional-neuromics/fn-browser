@@ -5,7 +5,7 @@ from brain_browser.app import create_app
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Browse and QC derivative imaging data.")
+    parser = argparse.ArgumentParser(description="Browse and QC z-stacks.")
     parser.add_argument("--config", type=Path, default=Path("experiments.json"))
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=5000)

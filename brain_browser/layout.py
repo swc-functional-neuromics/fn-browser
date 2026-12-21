@@ -44,7 +44,7 @@ def _files(folder: Path) -> list[Path]:
 
 
 @dataclass(frozen=True)
-class Derivative:
+class Stack:
     """One reviewable unit: the z-stack files sharing one name stem in
     rawdata/<subject>/<session>/<datatype>/, e.g. the stem
     sub-001_ses-001_data-zstack for sub-001_ses-001_data-zstack_channel-red.tiff
@@ -120,23 +120,23 @@ class Derivative:
         return sorted(p for p in _files(self.path) if p.suffix == ".md")
 
 
-def list_derivatives(root: Path) -> list[Derivative]:
+def list_stacks(root: Path) -> list[Stack]:
     """Every z-stack under rawdata/sub-*/ses-*/<datatype>/, found from the
     pipeline's own output names, skipping dot-named directories at any
     level."""
-    derivatives = []
+    stacks = []
     for folder in _glob_dirs(root / "rawdata", "sub-*/ses-*/*"):
         if folder.name.endswith("_software-scanimage"):
             continue  # acquisition files are never read, even if misplaced (ADR 0014)
         # A stack's files (channels, slice table, logs) all share its prefix;
-        # collect each prefix once, for one Derivative per stack.
+        # collect each prefix once, so each stack is listed once.
         prefixes = set()
         for p in _files(folder):
             if m := _STACK_OUTPUT.fullmatch(p.name):
                 prefixes.add(m["prefix"])
         for prefix in prefixes:
-            derivatives.append(
-                Derivative(
+            stacks.append(
+                Stack(
                     subject=folder.parts[-3],
                     session=folder.parts[-2],
                     datatype=folder.name,
@@ -144,13 +144,13 @@ def list_derivatives(root: Path) -> list[Derivative]:
                     path=folder,
                 )
             )
-    derivatives.sort(key=lambda d: d.key)
-    return derivatives
+    stacks.sort(key=lambda d: d.key)
+    return stacks
 
 
-def find_derivative(
+def find_stack(
     root: Path, subject: str, session: str, datatype: str, name: str
-) -> Derivative | None:
+) -> Stack | None:
     """Look up one stack by key, rather than building
     root/"rawdata"/subject/session/datatype directly. These arguments come
     straight from URL path segments, and a value like subject=".." could
@@ -159,9 +159,9 @@ def find_derivative(
     match a key it was never discovered under. The O(n) scan this implies
     is fine at the expected scale of dozens of stacks per experiment root."""
     target = (subject, session, datatype, name)
-    for derivative in list_derivatives(root):
-        if derivative.key == target:
-            return derivative
+    for stack in list_stacks(root):
+        if stack.key == target:
+            return stack
     return None
 
 
@@ -171,7 +171,7 @@ def unprocessed_sessions(root: Path) -> list[tuple[str, str]]:
     sessions, so it assumes one acquisition per session: once one run-
     of a session has a stack, another run- still waiting is missed.
     Revisit when run- names are in use."""
-    processed = {(d.subject, d.session) for d in list_derivatives(root)}
+    processed = {(d.subject, d.session) for d in list_stacks(root)}
     acquired = {
         (p.parts[-4], p.parts[-3])
         for p in _glob_dirs(root / "rawdata", "sub-*/ses-*/*/*_software-scanimage")

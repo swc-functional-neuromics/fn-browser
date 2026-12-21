@@ -8,7 +8,7 @@ import numpy as np
 import tifffile
 from PIL import Image
 
-# Enough for every channel of a handful of recently viewed derivatives.
+# Enough for every channel of a handful of recently viewed stacks.
 _OPEN_TIFF_LIMIT = 16
 
 

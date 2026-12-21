@@ -49,10 +49,10 @@ def test_review_page_renders(client):
 
 def test_prev_next_links(client):
     first_hrefs = _nav_hrefs(client.get(REVIEW_URL).get_data(as_text=True))
-    assert first_hrefs == [NEXT_REVIEW_URL]  # first derivative: no prev
+    assert first_hrefs == [NEXT_REVIEW_URL]  # first stack: no prev
 
     second_hrefs = _nav_hrefs(client.get(NEXT_REVIEW_URL).get_data(as_text=True))
-    assert second_hrefs == [REVIEW_URL]  # last derivative: no next
+    assert second_hrefs == [REVIEW_URL]  # last stack: no next
 
 
 def test_slice_png_ok(client):
@@ -131,7 +131,7 @@ def test_traversal_404(client):
     assert client.get(f"/e/exp/../ses-001/anat/{STEM}/").status_code == 404
     assert client.get("/e/exp/sub-001_id-A/ses-001/anat/nonexistent/").status_code == 404
     # name=".." naively joined onto .../anat/ resolves to the real
-    # ses-001/ directory - find_derivative must reject it because ".." is
+    # ses-001/ directory - find_stack must reject it because ".." is
     # not a <name> in its own discovered listing, not merely because
     # nothing exists there.
     assert client.get("/e/exp/sub-001_id-A/ses-001/anat/../").status_code == 404
@@ -219,7 +219,7 @@ def test_review_page_shows_formatted_timestamp(client):
     assert re.search(r"Last updated: \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC", html)
 
 
-def test_no_output_derivative_page(client):
+def test_no_output_stack_page(client):
     response = client.get(NEXT_REVIEW_URL)
 
     assert response.status_code == 200
@@ -294,15 +294,15 @@ def test_review_page_flags_uncommitted_changes(client, experiment_root):
     assert "uncommitted changes" in html
 
 
-def test_open_folder_runs_open_on_derivative_path(client, experiment_root, monkeypatch):
+def test_open_folder_runs_open_on_stack_path(client, experiment_root, monkeypatch):
     calls = []
     monkeypatch.setattr("subprocess.run", lambda *args, **kwargs: calls.append(args))
 
     response = client.post(REVIEW_URL + "open-folder")
 
     assert response.status_code == 204
-    derivative_path = str(experiment_root / STACK_DIR)
-    assert calls == [(["open", derivative_path],)]
+    stack_path = str(experiment_root / STACK_DIR)
+    assert calls == [(["open", stack_path],)]
 
 
 def test_review_page_has_open_folder_button(client):
@@ -361,7 +361,7 @@ def test_review_page_no_metadata_found(client, experiment_root):
     assert "registration-plot" not in html
 
 
-def test_no_output_derivative_shows_missing_metadata(client):
+def test_no_output_stack_shows_missing_metadata(client):
     html = client.get(NEXT_REVIEW_URL).get_data(as_text=True)
 
     assert "no metadata found" in html

@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from enum import StrEnum
 from pathlib import Path
 
-from brain_browser.layout import Derivative
+from brain_browser.layout import Stack
 
 
 class Verdict(StrEnum):
@@ -182,11 +182,11 @@ def write_qc(path: Path, verdict: str, notes: str) -> QCRecord:
     return record
 
 
-def status(derivative: Derivative) -> Status:
-    if not derivative.channels():
+def status(stack: Stack) -> Status:
+    if not stack.channels():
         return Status.NO_OUTPUT
     try:
-        record = read_qc(derivative.qc_path())
+        record = read_qc(stack.qc_path())
     except QCReadError:
         return Status.QC_UNREADABLE
     return Status(record.verdict)

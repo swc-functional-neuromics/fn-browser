@@ -157,37 +157,37 @@ def test_overview_flags_uncommitted_changes(client, experiment_root):
     assert "c094e58 + uncommitted" in sub_001_row
 
 
-def test_overview_grid_thumbnail_url_matches_derivative_url(client):
-    from brain_browser.app import derivative_url
-    from brain_browser.layout import list_derivatives
+def test_overview_grid_thumbnail_url_matches_stack_url(client):
+    from brain_browser.app import stack_url
+    from brain_browser.layout import list_stacks
 
     response = client.get("/e/exp/?view=grid")
     html = response.get_data(as_text=True)
 
     src = html.split('<img src="')[1].split('"')[0]
 
-    # Recompute independently via list_derivatives + derivative_url,
+    # Recompute independently via list_stacks + stack_url,
     # rather than hand-writing the expected URL, so this can't drift
-    # from derivative_url's actual behavior the way a literal string
+    # from stack_url's actual behavior the way a literal string
     # comparison could.
-    derivatives = {d.subject: d for d in list_derivatives(_exp_root(client))}
-    expected = derivative_url("exp", derivatives["sub-001_id-A"]) + "thumb/green.png"
+    stacks = {d.subject: d for d in list_stacks(_exp_root(client))}
+    expected = stack_url("exp", stacks["sub-001_id-A"]) + "thumb/green.png"
     assert src == expected
 
     assert client.get(src).status_code == 200
 
 
 def test_overview_grid_thumbnail_links_to_review_page(client):
-    from brain_browser.app import derivative_url
-    from brain_browser.layout import list_derivatives
+    from brain_browser.app import stack_url
+    from brain_browser.layout import list_stacks
 
     html = client.get("/e/exp/?view=grid").get_data(as_text=True)
 
     card = html.split('<div class="card">')[1].split("</div>")[0]
     href = card.split('<a href="')[1].split('"')[0]
 
-    derivatives = {d.subject: d for d in list_derivatives(_exp_root(client))}
-    assert href == derivative_url("exp", derivatives["sub-001_id-A"])
+    stacks = {d.subject: d for d in list_stacks(_exp_root(client))}
+    assert href == stack_url("exp", stacks["sub-001_id-A"])
 
 
 def _exp_root(client):
@@ -275,15 +275,15 @@ def test_thumb_unknown_channel_404(client):
     assert response.status_code == 404
 
 
-def test_thumb_unknown_derivative_404(client):
+def test_thumb_unknown_stack_404(client):
     response = client.get("/e/exp/sub-001_id-A/ses-001/anat/unknown/thumb/green.png")
 
     assert response.status_code == 404
 
 
 def test_thumb_traversal_404(client):
-    # find_derivative never builds a path from these segments, so a ".."
-    # value simply can't match any real derivative's key - verified this
+    # find_stack never builds a path from these segments, so a ".."
+    # value simply can't match any real stack's key - verified this
     # isn't normalized away before reaching the route, for both a plain
     # ".." and its percent-encoded form.
     for path in [
