@@ -1,6 +1,6 @@
 """Reads the acquisition/registration metadata the z-stack pipeline
-writes next to each derivative: a <channel>.json per channel and one
-slices.csv per stack. Metadata only - never pixel data."""
+writes beside each stack: a JSON file per channel and one slice table
+(<prefix>_data-slices.csv) per stack. Metadata only - never pixel data."""
 
 import csv
 import json
@@ -10,7 +10,7 @@ from pathlib import Path
 
 MISSING = "—"
 
-# SliceTable field -> slices.csv column.
+# SliceTable field -> slice table column.
 _SLICE_COLUMNS = {
     "shift_x": "shiftXPx",
     "shift_y": "shiftYPx",
@@ -142,7 +142,7 @@ def _stack_metadata(data: dict) -> StackMetadata:
 
 @dataclass(frozen=True)
 class SliceTable:
-    """slices.csv's columns, one value per slice, in slice order.
+    """The slice table's columns, one value per slice, in slice order.
     Shifts are the pipeline's corrections in pixels (x = image columns,
     y = rows); a value it couldn't compute is NaN."""
 

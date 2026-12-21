@@ -1,5 +1,5 @@
 """The review page's registration plot: one SVG, drawn server-side from
-a derivative's slices.csv, for judging whether registration was sound.
+a stack's slice table, for judging whether registration was sound.
 
 Three strips are stacked vertically, sharing one x-axis (slice number,
 first to last):

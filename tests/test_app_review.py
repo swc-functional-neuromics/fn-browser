@@ -6,10 +6,19 @@ import tifffile
 
 from brain_browser.app import create_app
 from brain_browser.qc import read_qc
+from tests.conftest import (
+    LOG,
+    NEXT_REVIEW_URL,
+    QC,
+    REVIEW_URL,
+    SLICES,
+    STACK_DIR,
+    STEM,
+    channel_file,
+    write_experiments,
+)
 
-REVIEW_URL = "/e/exp/sub-001_id-A/ses-01/funcimg/z-stack/"
-NEXT_REVIEW_URL = "/e/exp/sub-002_id-B/ses-01/funcimg/z-stack/"
-Z_STACK = "derivatives/sub-001_id-A/ses-01/funcimg/z-stack"
+GREEN_JSON = channel_file("green", ".json")
 
 
 def _nav_hrefs(html: str) -> list[str]:
@@ -68,7 +77,7 @@ def test_unknown_channel_404(client):
 def test_slice_manual_contrast(client, experiment_root):
     from brain_browser.imaging import slice_png
 
-    green = experiment_root / "derivatives/sub-001_id-A/ses-01/funcimg/z-stack/green.tiff"
+    green = experiment_root / STACK_DIR / channel_file("green")
 
     # A negative low, since real data can be signed. Slice 2's values
     # (96-143) sit mid-range here, so swapped bounds would render black.
@@ -92,17 +101,13 @@ def test_slice_manual_contrast_rejects_non_numeric_bounds(client):
 def test_slice_contrast_json(tmp_path):
     # One bright outlier, so auto mode's percentile range (what this
     # route must return) differs from the slice's plain min/max.
-    z_stack = tmp_path / "derivatives/sub-001_id-A/ses-01/funcimg/z-stack"
-    z_stack.mkdir(parents=True)
+    folder = tmp_path / STACK_DIR
+    folder.mkdir(parents=True)
     arr = np.arange(-500, 500, dtype=np.int16)
     arr[-1] = 30000
-    tifffile.imwrite(z_stack / "green.tiff", arr.reshape(1, 20, 50))
+    tifffile.imwrite(folder / channel_file("green"), arr.reshape(1, 20, 50))
 
-    config_path = tmp_path / "experiments.json"
-    config_path.write_text(
-        json.dumps({"experiments": [{"name": "exp", "path": str(tmp_path)}]})
-    )
-    client = create_app(config_path).test_client()
+    client = create_app(write_experiments(tmp_path, tmp_path)).test_client()
 
     response = client.get(REVIEW_URL + "contrast/green/0.json")
 
@@ -123,57 +128,35 @@ def test_slice_contrast_json_out_of_range_404(client):
 
 
 def test_traversal_404(client):
-    assert (
-        client.get("/e/exp/../ses-01/funcimg/z-stack/").status_code == 404
-    )
-    assert (
-        client.get(
-            "/e/exp/sub-001_id-A/ses-01/funcimg/nonexistent/"
-        ).status_code
-        == 404
-    )
-    # name=".." naively joined onto .../funcimg/ resolves to the real
-    # ses-01/ directory - find_derivative must reject it because ".." is
+    assert client.get(f"/e/exp/../ses-001/anat/{STEM}/").status_code == 404
+    assert client.get("/e/exp/sub-001_id-A/ses-001/anat/nonexistent/").status_code == 404
+    # name=".." naively joined onto .../anat/ resolves to the real
+    # ses-001/ directory - find_derivative must reject it because ".." is
     # not a <name> in its own discovered listing, not merely because
     # nothing exists there.
-    assert (
-        client.get(
-            "/e/exp/sub-001_id-A/ses-01/funcimg/../"
-        ).status_code
-        == 404
-    )
+    assert client.get("/e/exp/sub-001_id-A/ses-001/anat/../").status_code == 404
 
 
 def test_unsupported_channel_shows_message(tmp_path):
-    z_stack = tmp_path / "derivatives/sub-001_id-A/ses-01/funcimg/z-stack"
-    z_stack.mkdir(parents=True)
+    folder = tmp_path / STACK_DIR
+    folder.mkdir(parents=True)
     tifffile.imwrite(
-        z_stack / "bad.tiff",
+        folder / channel_file("bad"),
         np.zeros((2, 3, 8, 6), dtype=np.int16),
         photometric="minisblack",
     )
 
-    config_path = tmp_path / "experiments.json"
-    config_path.write_text(
-        json.dumps({"experiments": [{"name": "exp", "path": str(tmp_path)}]})
-    )
-    client = create_app(config_path).test_client()
+    client = create_app(write_experiments(tmp_path, tmp_path)).test_client()
 
-    response = client.get(
-        "/e/exp/sub-001_id-A/ses-01/funcimg/z-stack/"
-    )
+    response = client.get(REVIEW_URL)
     assert response.status_code == 200
     assert "cannot display" in response.get_data(as_text=True)
 
-    response = client.get(
-        "/e/exp/sub-001_id-A/ses-01/funcimg/z-stack/slice/bad/0.png"
-    )
+    response = client.get(REVIEW_URL + "slice/bad/0.png")
     assert response.status_code == 422
     assert response.mimetype == "text/plain"  # same shape as thumb's 422
 
-    response = client.get(
-        "/e/exp/sub-001_id-A/ses-01/funcimg/z-stack/contrast/bad/0.json"
-    )
+    response = client.get(REVIEW_URL + "contrast/bad/0.json")
     assert response.status_code == 422
 
 
@@ -184,10 +167,7 @@ def test_save_verdict(client, experiment_root):
 
     assert response.status_code == 303
 
-    record = read_qc(
-        experiment_root
-        / "derivatives/sub-001_id-A/ses-01/funcimg/z-stack"
-    )
+    record = read_qc(experiment_root / STACK_DIR / QC)
     assert record.verdict == "bad"
     assert record.notes == "blur 40-60"
 
@@ -211,9 +191,7 @@ def test_save_omitted_notes_preserves_existing_notes(client, experiment_root):
     response = client.post(REVIEW_URL + "qc", data={"verdict": "bad"})
 
     assert response.status_code == 303
-    record = read_qc(
-        experiment_root / "derivatives/sub-001_id-A/ses-01/funcimg/z-stack"
-    )
+    record = read_qc(experiment_root / STACK_DIR / QC)
     assert record.verdict == "bad"
     assert record.notes == "keep me"
 
@@ -226,9 +204,7 @@ def test_save_empty_notes_still_clears_existing_notes(client, experiment_root):
     response = client.post(REVIEW_URL + "qc", data={"verdict": "bad", "notes": ""})
 
     assert response.status_code == 303
-    record = read_qc(
-        experiment_root / "derivatives/sub-001_id-A/ses-01/funcimg/z-stack"
-    )
+    record = read_qc(experiment_root / STACK_DIR / QC)
     assert record.notes == ""
 
 
@@ -244,19 +220,18 @@ def test_review_page_shows_formatted_timestamp(client):
 
 
 def test_no_output_derivative_page(client):
-    response = client.get(
-        "/e/exp/sub-002_id-B/ses-01/funcimg/z-stack/"
-    )
+    response = client.get(NEXT_REVIEW_URL)
 
     assert response.status_code == 200
     html = response.get_data(as_text=True)
     assert "no-output" in html
     assert '<form' in html
-    assert "no log found" in html
+    # Its only file is the log of a run that failed.
+    assert 'class="warning run-failed"' in html
 
 
 def _write_log(experiment_root, text):
-    (experiment_root / Z_STACK / "zplanes2tiff_2026-11-16_134532.log").write_text(text)
+    (experiment_root / STACK_DIR / LOG).write_text(text)
 
 
 def test_review_page_shows_run_result(client):
@@ -288,10 +263,13 @@ def test_review_page_warns_when_run_never_finished(client, experiment_root):
     assert 'class="warning run-failed"' in html
 
 
-def test_review_page_no_run_warning_without_log(client):
-    # No log at all is already its own "no log found" message.
-    html = client.get(NEXT_REVIEW_URL).get_data(as_text=True)
+def test_review_page_no_run_warning_without_log(client, experiment_root):
+    (experiment_root / STACK_DIR / LOG).unlink()
 
+    html = client.get(REVIEW_URL).get_data(as_text=True)
+
+    # No log at all is already its own "no log found" message.
+    assert "no log found" in html
     assert "run-failed" not in html
 
 
@@ -307,11 +285,7 @@ def test_review_page_commit_found_beyond_trim_log_truncation(client, experiment_
 
 
 def test_review_page_flags_uncommitted_changes(client, experiment_root):
-    log_path = (
-        experiment_root
-        / "derivatives/sub-001_id-A/ses-01/funcimg/z-stack"
-        / "zplanes2tiff_2026-11-16_134532.log"
-    )
+    log_path = experiment_root / STACK_DIR / LOG
     log_path.write_text("Toolbox commit: c094e58 (with uncommitted changes)\n")
 
     html = client.get(REVIEW_URL).get_data(as_text=True)
@@ -327,9 +301,7 @@ def test_open_folder_runs_open_on_derivative_path(client, experiment_root, monke
     response = client.post(REVIEW_URL + "open-folder")
 
     assert response.status_code == 204
-    derivative_path = str(
-        experiment_root / "derivatives/sub-001_id-A/ses-01/funcimg/z-stack"
-    )
+    derivative_path = str(experiment_root / STACK_DIR)
     assert calls == [(["open", derivative_path],)]
 
 
@@ -340,10 +312,7 @@ def test_review_page_has_open_folder_button(client):
 
 
 def test_sidecar_html_escaped(client, experiment_root):
-    sidecar = (
-        experiment_root
-        / "rawdata/sub-001_id-A/ses-01/funcimg/z-stack parameters.md"
-    )
+    sidecar = experiment_root / STACK_DIR / "z-stack parameters.md"
     sidecar.write_text("<script>x</script>")
 
     response = client.get(REVIEW_URL)
@@ -355,10 +324,7 @@ def test_sidecar_markdown_link_injection_stripped(client, experiment_root):
     # This link has no literal `<`/`>` in the source - Markdown itself
     # generates the <a> tag from `[...](...)`  syntax, so an escaping
     # pass over the source text alone wouldn't catch it.
-    sidecar = (
-        experiment_root
-        / "rawdata/sub-001_id-A/ses-01/funcimg/z-stack parameters.md"
-    )
+    sidecar = experiment_root / STACK_DIR / "z-stack parameters.md"
     sidecar.write_text("[click here](javascript:alert(1))")
 
     html = client.get(REVIEW_URL).get_data(as_text=True)
@@ -384,14 +350,14 @@ def test_review_page_shows_registration_plot(client):
 
 
 def test_review_page_no_metadata_found(client, experiment_root):
-    (experiment_root / Z_STACK / "green.json").unlink()
-    (experiment_root / Z_STACK / "red.json").unlink()
-    (experiment_root / Z_STACK / "slices.csv").unlink()
+    (experiment_root / STACK_DIR / GREEN_JSON).unlink()
+    (experiment_root / STACK_DIR / channel_file("red", ".json")).unlink()
+    (experiment_root / STACK_DIR / SLICES).unlink()
 
     html = client.get(REVIEW_URL).get_data(as_text=True)
 
     assert "no metadata found" in html
-    assert "no slices.csv found" in html
+    assert "no slice table found" in html
     assert "registration-plot" not in html
 
 
@@ -399,24 +365,24 @@ def test_no_output_derivative_shows_missing_metadata(client):
     html = client.get(NEXT_REVIEW_URL).get_data(as_text=True)
 
     assert "no metadata found" in html
-    assert "no slices.csv found" in html
-    assert "no experimenter notes found" in html  # no rawdata folder at all
+    assert "no slice table found" in html
+    assert "no experimenter notes found" in html  # no .md beside it
 
 
 def test_review_page_unreadable_metadata(client, experiment_root):
-    (experiment_root / Z_STACK / "green.json").write_text('{"SI": {')
-    (experiment_root / Z_STACK / "slices.csv").write_text("slice,zUm\n1,0\n")
+    (experiment_root / STACK_DIR / GREEN_JSON).write_text('{"SI": {')
+    (experiment_root / STACK_DIR / SLICES).write_text("slice,zUm\n1,0\n")
 
     response = client.get(REVIEW_URL)
 
     assert response.status_code == 200
     html = response.get_data(as_text=True)
-    assert "cannot read green.json" in html
-    assert "slices.csv has no shiftXPx column" in html
+    assert f"cannot read {GREEN_JSON}" in html
+    assert f"{SLICES} has no shiftXPx column" in html
 
 
 def test_review_page_warns_on_averaged_frames(client, experiment_root):
-    path = experiment_root / Z_STACK / "green.json"
+    path = experiment_root / STACK_DIR / GREEN_JSON
     metadata = json.loads(path.read_text())
     metadata["SI"]["hScan2D"]["logAverageFactor"] = 2
     path.write_text(json.dumps(metadata))
@@ -434,7 +400,7 @@ def test_review_page_no_averaged_frames_warning_normally(client):
 
 
 def test_review_page_no_averaged_frames_warning_when_field_absent(client, experiment_root):
-    path = experiment_root / Z_STACK / "green.json"
+    path = experiment_root / STACK_DIR / GREEN_JSON
     metadata = json.loads(path.read_text())
     del metadata["SI"]["hScan2D"]["logAverageFactor"]
     path.write_text(json.dumps(metadata))
@@ -449,3 +415,25 @@ def test_sidecar_is_behind_a_toggle(client):
 
     details = re.search(r'<details class="sidecars">(.*?)</details>', html, re.S)
     assert details and "Z-step: 2um" in details.group(1)
+
+
+def test_two_runs_in_one_session_are_reviewed_separately(tmp_path):
+    folder = tmp_path / "rawdata/sub-001_id-A/ses-001/anat"
+    folder.mkdir(parents=True)
+    for run in ["run-01", "run-02"]:
+        stem = f"sub-001_ses-001_{run}_data-zstack"
+        tifffile.imwrite(folder / channel_file("red", stem=stem), np.zeros((2, 8, 6), dtype=np.int16))
+    client = create_app(write_experiments(tmp_path, tmp_path)).test_client()
+    url = "/e/exp/sub-001_id-A/ses-001/anat/sub-001_ses-001_{}_data-zstack/"
+
+    overview = client.get("/e/exp/").get_data(as_text=True)
+    assert url.format("run-01") in overview and url.format("run-02") in overview
+    assert client.get(url.format("run-02")).status_code == 200
+
+    response = client.post(url.format("run-01") + "qc", data={"verdict": "bad", "notes": ""})
+
+    assert response.status_code == 303
+    assert read_qc(folder / "sub-001_ses-001_run-01_data-qc.json").verdict == "bad"
+    assert not (folder / "sub-001_ses-001_run-02_data-qc.json").exists()
+    run_02 = client.get(url.format("run-02")).get_data(as_text=True)
+    assert '<span class="status">unreviewed</span>' in run_02

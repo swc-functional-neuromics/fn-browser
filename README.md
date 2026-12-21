@@ -11,7 +11,7 @@ signal-to-noise, frame-to-frame jumps, and blur by eye, with no record of
 that judgment beyond memory and no easy way to see at a glance which
 subjects in an experiment are good, bad, or still need a look. This app
 makes that review faster and records the outcome as a small JSON file
-(`qc.json`) next to the data it describes. The filesystem stays
+next to the data it describes. The filesystem stays
 authoritative — the app only ever reads from it and writes that one kind
 of file back; there's no database.
 

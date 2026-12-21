@@ -27,7 +27,7 @@ from brain_browser.imaging import (
     slice_png,
     stack_info,
 )
-from brain_browser.layout import Derivative, find_derivative, list_derivatives, rawdata_sidecars
+from brain_browser.layout import Derivative, find_derivative, list_derivatives
 from brain_browser.logs import Commit, find_commit, find_result, read_log, trim_log
 from brain_browser.metadata import MetadataError, read_slice_table, read_stack_metadata
 from brain_browser.plot import registration_plot
@@ -152,7 +152,7 @@ def create_app(config_path: Path) -> Flask:
         rows = []
         status_counts = Counter()
         for d in derivatives:
-            # status() and this both read qc.json separately - two reads
+            # status() and this both read the QC record separately - two reads
             # per row (and, on a corrupt file, status() raises nothing
             # while this does, so the row still renders with empty
             # notes). Fine at this app's expected scale (dozens of
@@ -162,7 +162,7 @@ def create_app(config_path: Path) -> Flask:
             status_counts[d_status] += 1
 
             try:
-                notes = read_qc(d.path).notes
+                notes = read_qc(d.qc_path()).notes
             except QCReadError:
                 notes = ""
 
@@ -275,7 +275,7 @@ def create_app(config_path: Path) -> Flask:
             except MetadataError as e:
                 metadata_problem = str(e)
 
-        plot_svg, slice_table_problem = None, "no slices.csv found"
+        plot_svg, slice_table_problem = None, "no slice table found"
         if (slice_table_path := derivative.slice_table_path()) is not None:
             try:
                 plot_svg = registration_plot(
@@ -285,10 +285,7 @@ def create_app(config_path: Path) -> Flask:
             except MetadataError as e:
                 slice_table_problem = str(e)
 
-        sidecars_html = [
-            _render_sidecar(p)
-            for p in rawdata_sidecars(experiment.path, subject, session, datatype)
-        ]
+        sidecars_html = [_render_sidecar(p) for p in derivative.sidecars()]
 
         log_path = derivative.log_path()
         commit = result = log_text = None
@@ -304,7 +301,7 @@ def create_app(config_path: Path) -> Flask:
         )
 
         try:
-            record = read_qc(derivative.path)
+            record = read_qc(derivative.qc_path())
             qc_unreadable = False
         except QCReadError:
             record = QCRecord()
@@ -412,11 +409,11 @@ def create_app(config_path: Path) -> Flask:
         notes = request.form.get("notes")
         if notes is None:
             try:
-                notes = read_qc(derivative.path).notes
+                notes = read_qc(derivative.qc_path()).notes
             except QCReadError:
                 notes = ""
         try:
-            write_qc(derivative.path, verdict, notes)
+            write_qc(derivative.qc_path(), verdict, notes)
         except ValueError:
             abort(400)
 

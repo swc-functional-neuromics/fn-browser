@@ -4,6 +4,7 @@ import os
 import pytest
 
 from brain_browser.layout import list_derivatives
+from tests.conftest import STEM
 from brain_browser.qc import (
     VERDICTS,
     InvalidFieldError,
@@ -16,17 +17,21 @@ from brain_browser.qc import (
 )
 
 
+def _qc_file(folder):
+    return folder / "qc.json"
+
+
 def test_missing_qc_is_unreviewed(tmp_path):
-    record = read_qc(tmp_path)
+    record = read_qc(_qc_file(tmp_path))
 
     assert record == QCRecord()
     assert record.verdict == "unreviewed"
 
 
 def test_write_then_read_roundtrip(tmp_path):
-    write_qc(tmp_path, "good", "looks clean")
+    write_qc(_qc_file(tmp_path), "good", "looks clean")
 
-    record = read_qc(tmp_path)
+    record = read_qc(_qc_file(tmp_path))
 
     assert record.verdict == "good"
     assert record.notes == "looks clean"
@@ -35,57 +40,57 @@ def test_write_then_read_roundtrip(tmp_path):
 
 def test_write_rejects_unknown_verdict(tmp_path):
     with pytest.raises(ValueError):
-        write_qc(tmp_path, "excellent", "")
+        write_qc(_qc_file(tmp_path), "excellent", "")
 
 
 def test_write_normalizes_crlf_notes(tmp_path):
-    write_qc(tmp_path, "good", "line one\r\nline two\r\n")
+    write_qc(_qc_file(tmp_path), "good", "line one\r\nline two\r\n")
 
-    record = read_qc(tmp_path)
+    record = read_qc(_qc_file(tmp_path))
     assert record.notes == "line one\nline two\n"
 
 
 def test_corrupt_qc_raises_read_error(tmp_path):
-    (tmp_path / "qc.json").write_text("{not json")
+    _qc_file(tmp_path).write_text("{not json")
 
     with pytest.raises(QCReadError):
-        read_qc(tmp_path)
+        read_qc(_qc_file(tmp_path))
 
 
 def test_non_utf8_qc_raises_read_error(tmp_path):
-    (tmp_path / "qc.json").write_bytes(b"\xff\xfe\x00bad latin1 bytes")
+    _qc_file(tmp_path).write_bytes(b"\xff\xfe\x00bad latin1 bytes")
 
     with pytest.raises(QCReadError):
-        read_qc(tmp_path)
+        read_qc(_qc_file(tmp_path))
 
 
 def test_unreadable_qc_raises_read_error(tmp_path):
-    path = tmp_path / "qc.json"
+    path = _qc_file(tmp_path)
     path.write_text('{"verdict": "good"}')
     os.chmod(path, 0o000)
 
     try:
         with pytest.raises(QCReadError):
-            read_qc(tmp_path)
+            read_qc(_qc_file(tmp_path))
     finally:
         os.chmod(path, 0o644)  # tmp_path cleanup needs to be able to remove it
 
 
 def test_write_preserves_hand_added_keys(tmp_path):
-    (tmp_path / "qc.json").write_text(
+    _qc_file(tmp_path).write_text(
         json.dumps({"verdict": "good", "reviewer": "AB"})
     )
 
-    write_qc(tmp_path, "bad", "actually not great")
+    write_qc(_qc_file(tmp_path), "bad", "actually not great")
 
-    data = json.loads((tmp_path / "qc.json").read_text())
+    data = json.loads(_qc_file(tmp_path).read_text())
     assert data["reviewer"] == "AB"
     assert data["verdict"] == "bad"
 
 
 def test_interrupted_write_leaves_original_intact(tmp_path, monkeypatch):
     original = json.dumps({"verdict": "good", "notes": "fine", "updated": None})
-    (tmp_path / "qc.json").write_text(original)
+    _qc_file(tmp_path).write_text(original)
 
     def boom(*args, **kwargs):
         raise OSError("disk went away")
@@ -93,40 +98,40 @@ def test_interrupted_write_leaves_original_intact(tmp_path, monkeypatch):
     monkeypatch.setattr("os.replace", boom)
 
     with pytest.raises(OSError):
-        write_qc(tmp_path, "bad", "oh no")
+        write_qc(_qc_file(tmp_path), "bad", "oh no")
 
-    assert (tmp_path / "qc.json").read_text() == original
+    assert _qc_file(tmp_path).read_text() == original
     assert list(tmp_path.glob("*.tmp")) == []
 
 
 def test_write_over_corrupt_file_succeeds_with_empty_extra(tmp_path):
-    (tmp_path / "qc.json").write_text("{not json")
+    _qc_file(tmp_path).write_text("{not json")
 
-    record = write_qc(tmp_path, "good", "overwriting junk")
+    record = write_qc(_qc_file(tmp_path), "good", "overwriting junk")
 
     assert record.extra == {}
-    assert read_qc(tmp_path).verdict == "good"
+    assert read_qc(_qc_file(tmp_path)).verdict == "good"
 
 
 def test_non_object_json_raises_read_error(tmp_path):
-    (tmp_path / "qc.json").write_text(json.dumps([1, 2, 3]))
+    _qc_file(tmp_path).write_text(json.dumps([1, 2, 3]))
 
     with pytest.raises(QCReadError):
-        read_qc(tmp_path)
+        read_qc(_qc_file(tmp_path))
 
 
 def test_unrecognized_verdict_raises_invalid_field_error(tmp_path):
-    (tmp_path / "qc.json").write_text(json.dumps({"verdict": "godo"}))
+    _qc_file(tmp_path).write_text(json.dumps({"verdict": "godo"}))
 
     with pytest.raises(InvalidFieldError):
-        read_qc(tmp_path)
+        read_qc(_qc_file(tmp_path))
 
 
 def test_non_string_notes_raises_invalid_field_error(tmp_path):
-    (tmp_path / "qc.json").write_text(json.dumps({"notes": 123}))
+    _qc_file(tmp_path).write_text(json.dumps({"notes": 123}))
 
     with pytest.raises(InvalidFieldError):
-        read_qc(tmp_path)
+        read_qc(_qc_file(tmp_path))
 
 
 def test_invalid_field_error_is_a_qc_read_error(tmp_path):
@@ -137,15 +142,15 @@ def test_invalid_field_error_is_a_qc_read_error(tmp_path):
 
 
 def test_write_qc_timestamp_is_utc(tmp_path):
-    record = write_qc(tmp_path, "good", "")
+    record = write_qc(_qc_file(tmp_path), "good", "")
 
     assert record.updated.endswith("+00:00")
 
 
 def test_write_qc_output_format(tmp_path):
-    write_qc(tmp_path, "good", "notes here")
+    write_qc(_qc_file(tmp_path), "good", "notes here")
 
-    text = (tmp_path / "qc.json").read_text()
+    text = _qc_file(tmp_path).read_text()
     data = json.loads(text)
 
     assert "\n  " in text  # indented, not a single line
@@ -153,51 +158,51 @@ def test_write_qc_output_format(tmp_path):
 
 
 def test_write_preserves_existing_file_permissions(tmp_path):
-    path = tmp_path / "qc.json"
+    path = _qc_file(tmp_path)
     path.write_text("{}")
     os.chmod(path, 0o664)
 
-    write_qc(tmp_path, "good", "")
+    write_qc(_qc_file(tmp_path), "good", "")
 
     assert path.stat().st_mode & 0o777 == 0o664
 
 
 def test_write_new_file_is_group_and_other_readable(tmp_path):
-    write_qc(tmp_path, "good", "")
+    write_qc(_qc_file(tmp_path), "good", "")
 
-    mode = (tmp_path / "qc.json").stat().st_mode & 0o777
+    mode = _qc_file(tmp_path).stat().st_mode & 0o777
     assert mode == 0o644  # not NamedTemporaryFile's much more restrictive 0600
 
 
 def test_status(experiment_root):
     derivatives = {d.key: d for d in list_derivatives(experiment_root)}
-    sub_001 = derivatives[("sub-001_id-A", "ses-01", "funcimg", "z-stack")]
-    sub_002 = derivatives[("sub-002_id-B", "ses-01", "funcimg", "z-stack")]
+    sub_001 = derivatives[("sub-001_id-A", "ses-001", "anat", STEM)]
+    sub_002 = derivatives[("sub-002_id-B", "ses-001", "anat", "sub-002_ses-001_data-zstack")]
 
     assert status(sub_002) == "no-output"
     assert status(sub_001) == "unreviewed"
 
-    write_qc(sub_001.path, "good", "")
+    write_qc(sub_001.qc_path(), "good", "")
     assert status(sub_001) == "good"
 
-    (sub_001.path / "qc.json").write_text("{not json")
+    sub_001.qc_path().write_text("{not json")
     assert status(sub_001) == "qc-unreadable"
 
 
 def test_status_no_output_takes_priority_over_qc_unreadable(experiment_root):
     derivatives = {d.key: d for d in list_derivatives(experiment_root)}
-    sub_002 = derivatives[("sub-002_id-B", "ses-01", "funcimg", "z-stack")]
+    sub_002 = derivatives[("sub-002_id-B", "ses-001", "anat", "sub-002_ses-001_data-zstack")]
 
-    (sub_002.path / "qc.json").write_text("{not json")
+    sub_002.qc_path().write_text("{not json")
 
     assert status(sub_002) == "no-output"
 
 
 def test_status_qc_unreadable_for_unrecognized_verdict(experiment_root):
     derivatives = {d.key: d for d in list_derivatives(experiment_root)}
-    sub_001 = derivatives[("sub-001_id-A", "ses-01", "funcimg", "z-stack")]
+    sub_001 = derivatives[("sub-001_id-A", "ses-001", "anat", STEM)]
 
-    (sub_001.path / "qc.json").write_text(json.dumps({"verdict": "godo"}))
+    sub_001.qc_path().write_text(json.dumps({"verdict": "godo"}))
 
     assert status(sub_001) == "qc-unreadable"
 

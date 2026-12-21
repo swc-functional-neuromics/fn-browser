@@ -21,7 +21,7 @@ VERDICTS = tuple(Verdict)
 
 class Status(StrEnum):
     """Every value status() can return - the three Verdict values, plus
-    two more reflecting filesystem/qc.json state rather than a
+    two more reflecting the files on disk rather than a
     reviewer's own judgment. Members reuse Verdict's own values instead
     of retyping "unreviewed"/"good"/"bad" literals, so the two enums
     can't drift apart if Verdict's values ever change."""
@@ -64,7 +64,7 @@ class InvalidFieldError(QCReadError):
 @dataclass
 class QCRecord:
     """A verdict, free-text notes, a last-updated timestamp, and a
-    bucket for any extra fields a human hand-added to qc.json that
+    bucket for any extra fields a human hand-added to the file that
     this module doesn't otherwise recognize."""
 
     verdict: Verdict = Verdict.UNREVIEWED
@@ -76,15 +76,14 @@ class QCRecord:
 _RECORD_FIELDS = {f.name for f in fields(QCRecord)} - {"extra"}
 
 
-def read_qc(folder: Path) -> QCRecord:
-    """The QC record for a derivative folder, or the default if `qc.json`
-    is missing. Raises QCReadError if the file can't be read (invalid
+def read_qc(path: Path) -> QCRecord:
+    """The QC record stored at `path`, or the default if there's no file
+    there yet. Raises QCReadError if the file can't be read (invalid
     JSON, not valid UTF-8, or a permissions/IO error) or doesn't
     contain a JSON object; raises InvalidFieldError if `verdict` isn't
     one of Verdict or `notes` isn't a string. Keeps any key it doesn't
     recognize in `.extra`, so a hand-added field survives a read/write
     round trip."""
-    path = folder / "qc.json"
     if not path.is_file():
         return QCRecord()
 
@@ -97,7 +96,7 @@ def read_qc(folder: Path) -> QCRecord:
         # it might not even be valid UTF-8 (UnicodeDecodeError), or be
         # unreadable for some other reason (OSError, e.g. permissions).
         # Either way it should surface as "qc-unreadable" like any other
-        # unreadable qc.json, not crash the caller.
+        # unreadable QC record, not crash the caller.
         raise QCReadError(f"can't read {path}: {e}") from e
     if not isinstance(data, dict):
         raise QCReadError(f"{path} does not contain a JSON object")
@@ -121,8 +120,8 @@ def read_qc(folder: Path) -> QCRecord:
     )
 
 
-def write_qc(folder: Path, verdict: str, notes: str) -> QCRecord:
-    """Write a new QC record for a derivative folder. Preserves whatever
+def write_qc(path: Path, verdict: str, notes: str) -> QCRecord:
+    """Write a new QC record to `path`. Preserves whatever
     `.extra` is already there (so a hand-added field isn't lost), but an
     existing file that's corrupt or has an invalid field is overwritten
     rather than left blocking saves forever - there's nothing to
@@ -138,7 +137,7 @@ def write_qc(folder: Path, verdict: str, notes: str) -> QCRecord:
         raise ValueError(f"unknown verdict: {verdict!r} (must be one of {VERDICTS})")
 
     try:
-        extra = read_qc(folder).extra
+        extra = read_qc(path).extra
     except QCReadError:
         extra = {}
 
@@ -152,28 +151,27 @@ def write_qc(folder: Path, verdict: str, notes: str) -> QCRecord:
     # field on QCRecord doesn't need a second, manually-kept-in-sync
     # dict literal here. `extra` comes back as its own nested dict
     # (from the dataclass field of that name), so pop it and merge its
-    # keys in at the top level - qc.json should be one flat object
+    # keys in at the top level - the record should be one flat object
     # (e.g. {"verdict": ..., "notes": ..., "updated": ..., "reviewer":
     # "AB"}), not an object with the hand-added keys nested under an
     # "extra" key a human editing the file would never have written.
     data = asdict(record)
     data.update(data.pop("extra"))
 
-    path = folder / "qc.json"
     try:
         mode = stat.S_IMODE(path.stat().st_mode)
     except FileNotFoundError:
         mode = 0o644  # rw for us, r for everyone else - matches ADR 0006
 
     tmp = tempfile.NamedTemporaryFile(
-        mode="w", dir=folder, suffix=".tmp", delete=False, encoding="utf-8"
+        mode="w", dir=path.parent, suffix=".tmp", delete=False, encoding="utf-8"
     )
     try:
         json.dump(data, tmp, indent=2)
         tmp.close()
         # NamedTemporaryFile always creates its file at 0600, regardless
         # of the mode computed above - collaborators/other tools reading
-        # qc.json directly off shared storage (ADR 0006) would otherwise
+        # the record directly off shared storage (ADR 0006) would otherwise
         # silently lose read access on the very first save.
         os.chmod(tmp.name, mode)
         os.replace(tmp.name, path)
@@ -188,7 +186,7 @@ def status(derivative: Derivative) -> Status:
     if not derivative.channels():
         return Status.NO_OUTPUT
     try:
-        record = read_qc(derivative.path)
+        record = read_qc(derivative.qc_path())
     except QCReadError:
         return Status.QC_UNREADABLE
     return Status(record.verdict)

@@ -18,10 +18,11 @@ from brain_browser.imaging import (
     slice_png,
     stack_info,
 )
+from tests.conftest import STACK_DIR, channel_file
 
 
 def test_stack_info_3d(experiment_root):
-    green = experiment_root / "derivatives/sub-001_id-A/ses-01/funcimg/z-stack/green.tiff"
+    green = experiment_root / STACK_DIR / channel_file("green")
 
     info = stack_info(green)
 
@@ -84,7 +85,7 @@ def test_stack_info_truncated_header_unsupported(tmp_path):
 
 
 def test_read_slice_returns_one_page(experiment_root):
-    green = experiment_root / "derivatives/sub-001_id-A/ses-01/funcimg/z-stack/green.tiff"
+    green = experiment_root / STACK_DIR / channel_file("green")
     source = np.arange(5 * 8 * 6, dtype=np.int16).reshape(5, 8, 6)
 
     page = read_slice(green, 2)
@@ -186,7 +187,7 @@ def test_auto_contrast_negative_int16():
 
 
 def test_slice_png_decodes(experiment_root):
-    green = experiment_root / "derivatives/sub-001_id-A/ses-01/funcimg/z-stack/green.tiff"
+    green = experiment_root / STACK_DIR / channel_file("green")
 
     data = slice_png(green, 0)
 
@@ -230,7 +231,7 @@ def test_manual_contrast_degenerate_range_is_black():
 
 
 def test_slice_png_uses_manual_contrast(experiment_root):
-    green = experiment_root / "derivatives/sub-001_id-A/ses-01/funcimg/z-stack/green.tiff"
+    green = experiment_root / STACK_DIR / channel_file("green")
 
     data = slice_png(green, 0, contrast=(0, 10))
 
