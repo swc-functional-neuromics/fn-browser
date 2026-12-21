@@ -52,3 +52,11 @@ this one JSON shape.
 - Writes must guard against partial/interrupted writes on shared storage
   (temp file + `os.replace`), since there's no transaction log to recover
   from a half-written file.
+
+## Addendum — 2026-12-21
+
+With z-stacks now read from `rawdata/` (ADR 0014), the record sits beside
+its stack's files and is named from their prefix, e.g.
+`rawdata/<sub>/<ses>/anat/sub-001_ses-001_data-qc.json`, rather than
+`qc.json` in a folder of its own. The decision is unchanged: one JSON file
+per stack, next to the data, no database.
