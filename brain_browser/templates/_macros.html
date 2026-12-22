@@ -1,5 +1,6 @@
 {% from "_icons.html" import folder_icon %}
 
+{% set APP_NAME = "brain-browser" %}
 {% set ZSTACK = "In-vivo z-stack" %}
 {% set HCR = "Ex-vivo HCR" %}
 
@@ -11,10 +12,42 @@
   </form>
 {% endmacro %}
 
+{# Links to the pages above this one, as (url, label) pairs. #}
+{% macro breadcrumbs(links) %}
+  <nav class="breadcrumbs" aria-label="Breadcrumb">
+    {% for url, label in links %}<a href="{{ url }}">{{ label }}</a>{% if not loop.last %} / {% endif %}{% endfor %}
+  </nav>
+{% endmacro %}
+
+{% macro review_breadcrumbs(nav) %}
+  {{ breadcrumbs([("/", APP_NAME), ("/e/" ~ nav.experiment ~ "/", nav.experiment), (nav.subject_url, nav.subject)]) }}
+{% endmacro %}
+
+{# A review page's links to other subjects' `data`, and to the same
+   subject's `other_data`. Both lines always show, with "-" for a missing
+   link, so the page below starts at the same height for every subject. #}
+{% macro review_nav(nav, data, other_data) %}
+  <nav class="review-nav" aria-label="Other data">
+    <div class="prev-next">
+      <span class="nav-label">{{ data }}:</span>
+      {% if nav.prev %}<a href="{{ nav.prev.url }}" rel="prev">&lsaquo; {{ nav.prev.label }}</a>{% else %}<span class="none">&lsaquo; -</span>{% endif %}
+      {% if nav.next %}<a href="{{ nav.next.url }}" rel="next">{{ nav.next.label }} &rsaquo;</a>{% else %}<span class="none">- &rsaquo;</span>{% endif %}
+    </div>
+    <div class="related">
+      <span class="nav-label">Also for this subject:</span>
+      {% for link in nav.related %}
+        <a href="{{ link.url }}">{{ link.label }} &middot; {{ other_data }}</a>
+      {% else %}
+        <span class="none">-</span>
+      {% endfor %}
+    </div>
+  </nav>
+{% endmacro %}
+
 {# The top of a review page. `item` is what's being reviewed, `data` which
    kind it is, and `run_label` tells it apart from others in its session. #}
 {% macro review_header(item, data, run_label, status, open_folder_url) %}
-  <h1>{{ item.subject }} &middot; {{ item.session }} &middot; {{ data }}{% if run_label %} ({{ run_label }}){% endif %}</h1>
+  <h1>{{ item.session }} &middot; {{ data }}{% if run_label %} ({{ run_label }}){% endif %}</h1>
   <div class="review-location">
     <span>
       <span class="path">rawdata/{{ item.subject }}/{{ item.session }}/{{ item.datatype }}/</span>

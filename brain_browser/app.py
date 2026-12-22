@@ -20,7 +20,7 @@ from flask import (
 )
 from werkzeug.routing import BaseConverter
 
-from brain_browser.config import load_config
+from brain_browser.config import Experiment, load_config
 from brain_browser.imaging import (
     UnsupportedStack,
     contrast_range,
@@ -37,6 +37,7 @@ from brain_browser.layout import (
     Stack,
     find_hcr,
     find_stack,
+    list_hcr,
     list_stacks,
     list_subjects,
 )
@@ -79,6 +80,11 @@ def image_url(exp: str, key: ImageKey) -> str:
     """The URL of one item's review page, shaped like its location under
     rawdata/."""
     return "/e/" + "/".join(quote(part, safe="") for part in (exp, *key)) + "/"
+
+
+def subject_url(exp: str, subject: str) -> str:
+    """The experiment's page, scrolled to this subject with its row open."""
+    return f"/e/{quote(exp, safe='')}/?open={quote(subject, safe='')}#open-subject"
 
 
 def open_folder_url(exp: str, subject: str) -> str:
@@ -189,6 +195,28 @@ class QCForm:
 
 
 @dataclass
+class NavLink:
+    """A link from one review page to another."""
+
+    url: str
+    label: str
+
+
+@dataclass
+class ReviewNav:
+    """A review page's links to everything around it."""
+
+    experiment: str
+    subject: str
+    subject_url: str
+    # The neighbours holding the same kind of data, in the overview's order.
+    prev: NavLink | None
+    next: NavLink | None
+    # The same subject's data of the other kind.
+    related: list[NavLink]
+
+
+@dataclass
 class FolderRow:
     """One <datatype> folder within a subject's details."""
 
@@ -207,6 +235,16 @@ class SubjectRow:
     name: str
     open_folder_url: str
     folders: list[FolderRow]
+
+
+@dataclass
+class ExperimentRow:
+    """One experiment on the overview page. It has no subjects if its
+    folder can't be found."""
+
+    name: str
+    available: bool
+    subjects: list[SubjectRow]
 
 
 def _file_size(n_bytes: int) -> str:
@@ -309,15 +347,71 @@ def _stack_row(exp: str, stack: Stack) -> StackRow:
     )
 
 
+def _experiment_row(experiment: Experiment) -> ExperimentRow:
+    exp = experiment.name
+    subjects = []
+    for subject in list_subjects(experiment.path):
+        folders = [
+            FolderRow(
+                session=folder.session,
+                datatype=folder.datatype,
+                stacks=[_stack_row(exp, s) for s in folder.stacks],
+                hcr=[_hcr_row(exp, h) for h in folder.hcr],
+                unprocessed=folder.unprocessed(),
+                others=folder.other_files(),
+            )
+            for folder in subject.folders
+        ]
+        subjects.append(
+            SubjectRow(
+                name=subject.name,
+                open_folder_url=open_folder_url(exp, subject.name),
+                folders=folders,
+            )
+        )
+    return ExperimentRow(name=exp, available=experiment.available, subjects=subjects)
+
+
+def _session_label(item: Stack | HcrImages) -> str:
+    """e.g. "ses-001", or "ses-001 (run-02)"."""
+    run = _run_label(item)
+    return f"{item.session} ({run})" if run else item.session
+
+
+def _review_nav(experiment: Experiment, item: Stack | HcrImages) -> ReviewNav:
+    exp = experiment.name
+    same_kind, other_kind = list_stacks(experiment.path), list_hcr(experiment.path)
+    if isinstance(item, HcrImages):
+        same_kind, other_kind = other_kind, same_kind
+
+    def neighbour(index: int) -> NavLink | None:
+        if not 0 <= index < len(same_kind):
+            return None
+        other = same_kind[index]
+        # Another session or run of this subject is named by that instead.
+        label = _session_label(other) if other.subject == item.subject else other.subject
+        return NavLink(image_url(exp, other.key), label)
+
+    index = [i.key for i in same_kind].index(item.key)
+    return ReviewNav(
+        experiment=exp,
+        subject=item.subject,
+        subject_url=subject_url(exp, item.subject),
+        prev=neighbour(index - 1),
+        next=neighbour(index + 1),
+        related=[
+            NavLink(image_url(exp, other.key), _session_label(other))
+            for other in other_kind
+            if other.subject == item.subject
+        ],
+    )
+
+
 def create_app(config_path: Path) -> Flask:
     app = Flask(__name__)
     app.add_template_filter(_file_size, "file_size")
     app.url_map.converters.update(zstack=ZStackConverter, hcr=HcrConverter)
     app.config["EXPERIMENTS"] = {e.name: e for e in load_config(config_path)}
-
-    @app.context_processor
-    def inject_experiments():
-        return {"experiments": current_app.config["EXPERIMENTS"].values()}
 
     def _get_available_experiment(exp):
         experiment = current_app.config["EXPERIMENTS"].get(exp)
@@ -338,37 +432,22 @@ def create_app(config_path: Path) -> Flask:
 
     @app.route("/")
     def index():
-        experiments = current_app.config["EXPERIMENTS"]
-        first_available = next(
-            (e for e in experiments.values() if e.available), None
-        )
-        if first_available is None:
-            return render_template("base.html")
-        return redirect(f"/e/{quote(first_available.name, safe='')}/")
+        """Every experiment's subjects, grouped by experiment."""
+        experiments = [
+            _experiment_row(e) for e in current_app.config["EXPERIMENTS"].values()
+        ]
+        return render_template("overview.html", experiments=experiments)
 
     @app.route("/e/<exp>/")
     def overview(exp):
+        """One experiment's subjects. ?open=<subject> opens that one's row."""
         experiment = _get_available_experiment(exp)
-
-        subjects = [
-            SubjectRow(
-                name=subject.name,
-                open_folder_url=open_folder_url(exp, subject.name),
-                folders=[
-                    FolderRow(
-                        session=folder.session,
-                        datatype=folder.datatype,
-                        stacks=[_stack_row(exp, s) for s in folder.stacks],
-                        hcr=[_hcr_row(exp, h) for h in folder.hcr],
-                        unprocessed=folder.unprocessed(),
-                        others=folder.other_files(),
-                    )
-                    for folder in subject.folders
-                ],
-            )
-            for subject in list_subjects(experiment.path)
-        ]
-        return render_template("overview.html", subjects=subjects)
+        return render_template(
+            "overview.html",
+            experiment=experiment.name,
+            experiments=[_experiment_row(experiment)],
+            open_subject=request.args.get("open"),
+        )
 
     @app.route("/e/<exp>/<subject>/open-folder", methods=["POST"])
     def open_folder(exp, subject):
@@ -417,16 +496,6 @@ def create_app(config_path: Path) -> Flask:
             exp, subject, session, datatype, name
         )
         review_url = image_url(exp, stack.key)
-
-        stacks = list_stacks(experiment.path)
-        keys = [d.key for d in stacks]
-        idx = keys.index(stack.key)
-        prev_url = image_url(exp, stacks[idx - 1].key) if idx > 0 else None
-        next_url = (
-            image_url(exp, stacks[idx + 1].key)
-            if idx < len(stacks) - 1
-            else None
-        )
 
         channel_info = []
         max_slices = 0
@@ -487,8 +556,7 @@ def create_app(config_path: Path) -> Flask:
             run_label=_run_label(stack),
             review_url=review_url,
             open_folder_url=open_folder_url(exp, stack.subject),
-            prev_url=prev_url,
-            next_url=next_url,
+            nav=_review_nav(experiment, stack),
             channel_info=channel_info,
             max_slices=max_slices,
             sidecars_html=sidecars_html,
@@ -579,15 +647,16 @@ def create_app(config_path: Path) -> Flask:
         images = find_hcr(experiment.path, ImageKey(subject, session, datatype, name))
         if images is None:
             abort(404)
-        return images
+        return experiment, images
 
     @hcr_bp.route("/")
     def review(exp, subject, session, datatype, name):
-        images = _get_hcr(exp, subject, session, datatype, name)
+        experiment, images = _get_hcr(exp, subject, session, datatype, name)
         review_url = image_url(exp, images.key)
         return render_template(
             "hcr.html",
             images=images,
+            nav=_review_nav(experiment, images),
             run_label=_run_label(images),
             open_folder_url=open_folder_url(exp, images.subject),
             status=record_status(images.qc_path()),
@@ -601,7 +670,7 @@ def create_app(config_path: Path) -> Flask:
 
     @hcr_bp.route("/qc", methods=["POST"])
     def save_qc(exp, subject, session, datatype, name):
-        images = _get_hcr(exp, subject, session, datatype, name)
+        _, images = _get_hcr(exp, subject, session, datatype, name)
         return _save_qc(images.qc_path(), image_url(exp, images.key))
 
     app.register_blueprint(hcr_bp)

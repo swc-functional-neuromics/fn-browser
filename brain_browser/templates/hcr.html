@@ -1,7 +1,9 @@
 {% extends "base.html" %}
-{% from "_macros.html" import HCR, review_header %}
+{% from "_macros.html" import HCR, ZSTACK, review_breadcrumbs, review_header, review_nav %}
+{% block breadcrumbs %}{{ review_breadcrumbs(nav) }}{% endblock %}
 {% block content %}
   {{ review_header(images, HCR, run_label, status, open_folder_url) }}
+  {{ review_nav(nav, HCR, ZSTACK) }}
 
   <p>
     HCR images aren't shown here: open them in your usual software, then

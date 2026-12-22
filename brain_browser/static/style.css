@@ -4,15 +4,6 @@ body {
   color: #1a1a1a;
 }
 
-header nav a {
-  margin-right: 1rem;
-}
-
-header nav .unavailable {
-  margin-right: 1rem;
-  color: #888;
-}
-
 table {
   border-collapse: collapse;
   width: 100%;
@@ -40,6 +31,13 @@ td {
 
 .subject-header {
   font-weight: bold;
+  border-bottom: 1px solid #ddd;
+}
+
+.experiment {
+  font-size: 1.1rem;
+  margin: 0;
+  padding: 1rem 0.6rem 0.5rem;
   border-bottom: 1px solid #ddd;
 }
 
@@ -256,6 +254,22 @@ td {
 
 .review-location .path {
   color: #555;
+}
+
+.review-nav {
+  margin-bottom: 1.5rem;
+  line-height: 1.6;
+}
+
+/* One width for both labels, so the links after them line up. */
+.review-nav .nav-label {
+  display: inline-block;
+  width: 10.5rem;
+}
+
+.review-nav a,
+.review-nav .none {
+  margin-right: 0.6rem;
 }
 
 /* Keeps the folder button on the same line as the name before it. */

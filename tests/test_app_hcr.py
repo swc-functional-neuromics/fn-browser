@@ -3,6 +3,8 @@ import re
 
 import pytest
 
+from tests.conftest import REVIEW_URL
+
 HCR_DIR = "rawdata/sub-001_id-A/ses-002/anat"
 HCR_URL = "/e/exp/sub-001_id-A/ses-002/anat/sub-001_ses-002_data-hcr/"
 HCR_QC = "sub-001_ses-002_data-qc.json"
@@ -53,7 +55,7 @@ def test_hcr_page_lists_files(client, hcr_dir):
     assert "sub-001_ses-002_data-hcr_software-niselements/4x_overview.nd2" in html
     assert "sub-001_ses-002_data-hcr_objective-4x.h5" in html
     assert "3.0 kB" in html
-    assert "<h1>sub-001_id-A &middot; ses-002 &middot; Ex-vivo HCR</h1>" in html
+    assert "<h1>ses-002 &middot; Ex-vivo HCR</h1>" in html
     assert ">rawdata/sub-001_id-A/ses-002/anat/<" in html
 
 
@@ -91,3 +93,27 @@ def test_hcr_page_opens_the_subject_folder(client, experiment_root, hcr_dir, mon
 
     assert client.post(action).status_code == 204
     assert calls == [(["open", str(experiment_root / "rawdata/sub-001_id-A")],)]
+
+
+def test_review_pages_link_the_same_subjects_other_data(client, hcr_dir):
+    related = r'<div class="related">.*?<a href="([^"]+)">([^<]+)</a>'
+
+    html = client.get(REVIEW_URL).get_data(as_text=True)
+    assert re.search(related, html, re.S).groups() == (HCR_URL, "ses-002 &middot; Ex-vivo HCR")
+    html = client.get(HCR_URL).get_data(as_text=True)
+    assert re.search(related, html, re.S).groups() == (REVIEW_URL, "ses-001 &middot; In-vivo z-stack")
+    # The other subjects' stacks aren't this subject's.
+    assert "sub-002" not in html
+
+
+def test_hcr_prev_next_are_other_hcr_sets(client, experiment_root, hcr_dir):
+    folder = experiment_root / "rawdata/sub-003_id-C/ses-002/anat"
+    folder.mkdir(parents=True)
+    (folder / "sub-003_ses-002_data-hcr_objective-4x.h5").write_bytes(b"x")
+
+    html = client.get(HCR_URL).get_data(as_text=True)
+
+    links = html.split('<div class="prev-next">')[1].split("</div>")[0]
+    assert "sub-003_id-C &rsaquo;</a>" in links
+    assert "/e/exp/sub-003_id-C/ses-002/anat/sub-003_ses-002_data-hcr/" in links
+    assert "sub-002" not in links
