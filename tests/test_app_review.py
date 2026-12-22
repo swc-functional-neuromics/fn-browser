@@ -47,6 +47,14 @@ def test_review_page_renders(client):
     assert f'data-contrast-base="{REVIEW_URL}contrast/green/"' in html
 
 
+def test_review_page_header(client):
+    html = client.get(REVIEW_URL).get_data(as_text=True)
+
+    assert "<h1>sub-001_id-A &middot; ses-001 &middot; In-vivo z-stack</h1>" in html
+    # A folder that exists, unlike one named after the stack.
+    assert ">rawdata/sub-001_id-A/ses-001/anat/<" in html
+
+
 def test_prev_next_links(client):
     first_hrefs = _nav_hrefs(client.get(REVIEW_URL).get_data(as_text=True))
     assert first_hrefs == [NEXT_REVIEW_URL]  # first stack: no prev
@@ -239,7 +247,7 @@ def test_review_page_shows_run_result(client):
 
     # The result line itself, not just the same text inside the log.
     assert re.search(r'<p class="result">\s*Result:\s*SUCCESS', html)
-    assert "dubious" not in html
+    assert "run-failed" not in html
 
 
 def test_review_page_warns_when_run_failed(client, experiment_root):
@@ -249,7 +257,8 @@ def test_review_page_warns_when_run_failed(client, experiment_root):
 
     assert re.search(r'<p class="result">\s*Result:\s*<span class="warning">ERROR out of memory', html)
     banner = re.search(r'<p class="warning run-failed">(.*?)</p>', html, re.S)
-    assert banner and "dubious" in banner.group(1)
+    assert banner and "ERROR out of memory" in banner.group(1)
+    assert "incomplete" in banner.group(1)
     # Above the viewer, so it's seen before anything it casts doubt on.
     assert html.index("run-failed") < html.index('class="viewer"')
 
@@ -294,21 +303,14 @@ def test_review_page_flags_uncommitted_changes(client, experiment_root):
     assert "uncommitted changes" in html
 
 
-def test_open_folder_runs_open_on_stack_path(client, experiment_root, monkeypatch):
+def test_review_page_opens_the_subject_folder(client, experiment_root, monkeypatch):
     calls = []
     monkeypatch.setattr("subprocess.run", lambda *args, **kwargs: calls.append(args))
-
-    response = client.post(REVIEW_URL + "open-folder")
-
-    assert response.status_code == 204
-    stack_path = str(experiment_root / STACK_DIR)
-    assert calls == [(["open", stack_path],)]
-
-
-def test_review_page_has_open_folder_button(client):
     html = client.get(REVIEW_URL).get_data(as_text=True)
+    action = html.split('<form method="post" action="')[1].split('"')[0]
 
-    assert f'action="{REVIEW_URL}open-folder"' in html
+    assert client.post(action).status_code == 204
+    assert calls == [(["open", str(experiment_root / "rawdata/sub-001_id-A")],)]
 
 
 def test_sidecar_html_escaped(client, experiment_root):
@@ -436,4 +438,5 @@ def test_two_runs_in_one_session_are_reviewed_separately(tmp_path):
     assert read_qc(folder / "sub-001_ses-001_run-01_data-qc.json").verdict == "bad"
     assert not (folder / "sub-001_ses-001_run-02_data-qc.json").exists()
     run_02 = client.get(url.format("run-02")).get_data(as_text=True)
-    assert '<span class="status">unreviewed</span>' in run_02
+    assert '<span class="badge badge-unreviewed">unreviewed</span>' in run_02
+    assert "In-vivo z-stack (run-02)</h1>" in run_02

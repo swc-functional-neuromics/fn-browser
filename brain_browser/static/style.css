@@ -25,20 +25,119 @@ td {
   border-bottom: 1px solid #ddd;
 }
 
-.grid {
-  display: flex;
-  flex-wrap: wrap;
+.subjects {
+  max-width: 60rem;
+}
+
+/* The header and every subject's summary share these columns, so they
+   line up like a table while each subject stays a <details>. */
+.subject-columns {
+  display: grid;
+  grid-template-columns: minmax(12rem, 1fr) 2fr;
   gap: 1rem;
+  padding: 0.5rem 0.6rem;
 }
 
-.grid .card {
-  border: 1px solid #ddd;
-  padding: 0.5rem;
-  width: 160px;
+.subject-header {
+  font-weight: bold;
+  border-bottom: 1px solid #ddd;
 }
 
-.grid .card img {
-  max-width: 100%;
+.subject {
+  border-bottom: 1px solid #ddd;
+}
+
+.subject > summary {
+  cursor: pointer;
+}
+
+.subject[open] > summary {
+  background: #f4f6f9;
+}
+
+/* display: grid removes the browser's own disclosure triangle. */
+.subject-name::before {
+  content: "\25B8";
+  display: inline-block;
+  width: 1.2rem;
+}
+
+.subject[open] .subject-name::before {
+  content: "\25BE";
+}
+
+/* One line per session within a column. */
+.session-status {
+  display: block;
+}
+
+.subject-details {
+  padding: 0.5rem 0.6rem 1rem 1.8rem;
+}
+
+.subject-details .session {
+  margin-top: 0.8rem;
+}
+
+.subject-details h2 {
+  font-size: 1rem;
+  margin: 0 0 0.4rem;
+}
+
+.subject-details .stack {
+  display: flex;
+  gap: 1rem;
+  margin-bottom: 0.6rem;
+}
+
+.subject-details .stack img {
+  object-fit: cover;
+}
+
+.subject-details .commit {
+  color: #555;
+}
+
+/* Keeps the line breaks typed into the QC notes. */
+.subject-details .notes {
+  white-space: pre-wrap;
+}
+
+.other-files > summary {
+  cursor: pointer;
+}
+
+.other-files table {
+  width: auto;
+  margin: 0.3rem 0 0.3rem 1rem;
+  font-size: 0.9rem;
+}
+
+.badge {
+  display: inline-block;
+  padding: 0 0.4rem;
+  border: 1px solid #d9a520;
+  border-radius: 3px;
+  background: #fff3d6;
+  color: #1a1a1a;
+  font-size: 0.85rem;
+}
+
+.badge-good {
+  border-color: #5a9e62;
+  background: #e2f3e4;
+}
+
+.badge-bad,
+.badge-pipeline-failed,
+.badge-latest-run-failed,
+.badge-qc-unreadable {
+  border-color: #c25b4e;
+  background: #fbe3e0;
+}
+
+.none {
+  color: #666;
 }
 
 /* Shrinks to the width of the channel images, so the slider below
@@ -137,13 +236,32 @@ td {
   border-top: 1px solid #ddd;
 }
 
-/* This button is meant to sit inline with surrounding text (e.g. inside
-   the review page's <h1>) and read like a glyph of that text, rather
-   than a separate boxed control - `font: inherit` carries the
-   surrounding font-size down to the icon below (buttons don't inherit
-   font by default), and the icon's ~0.7em height matches the cap
-   height of common system-ui fonts, so left on default baseline
-   alignment it spans baseline to cap-height like a capital letter. */
+/* Under a review page's title: the folder, its button and the QC status
+   on one line. */
+.review-location {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 1rem;
+  margin: -0.5rem 0 1.5rem;
+}
+
+.review-location .path {
+  color: #555;
+}
+
+/* Keeps the folder button on the same line as the name before it. */
+.folder-form {
+  display: inline;
+}
+
+/* This button is meant to sit inline with surrounding text and read like
+   a glyph of that text, rather than a separate boxed control -
+   `font: inherit` carries the surrounding font-size down to the icon
+   below (buttons don't inherit font by default), and the icon's ~0.7em
+   height matches the cap height of common system-ui fonts, so left on
+   default baseline alignment it spans baseline to cap-height like a
+   capital letter. */
 .open-folder {
   font: inherit;
   background: none;

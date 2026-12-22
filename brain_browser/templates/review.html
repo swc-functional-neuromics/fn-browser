@@ -1,28 +1,19 @@
 {% extends "base.html" %}
-{% from "_icons.html" import folder_icon %}
+{% from "_macros.html" import ZSTACK, review_header %}
 {% block content %}
   <nav class="prev-next">
     {% if prev_url %}<a href="{{ prev_url }}">&laquo; prev</a>{% endif %}
     {% if next_url %}<a href="{{ next_url }}">next &raquo;</a>{% endif %}
   </nav>
 
-  {# The button sits inside the <h1> so it shares the heading's line box
-     and baseline, rather than being aligned against the h1 from outside. #}
-  <form method="post" action="{{ review_url }}open-folder">
-    <h1>
-      <button type="submit" class="open-folder" title="Open folder" aria-label="Open folder">{{ folder_icon() }}</button>
-      {{ stack.subject }} / {{ stack.session }} /
-      {{ stack.datatype }}/{{ stack.name }}
-      <span class="status">{{ status }}</span>
-    </h1>
-  </form>
+  {{ review_header(stack, ZSTACK, run_label, status, open_folder_url) }}
 
   {% if run_failed %}
     <p class="warning run-failed">
       The latest pipeline run didn't succeed
-      ({{ result or "no Result line in its log" }}). Treat everything on
-      this page as dubious: it may come from an earlier run, or have been
-      only partly overwritten.
+      ({{ result or "no Result line in its log" }}). If it stopped because
+      the outputs already existed, the files here are unaffected. Otherwise
+      they may be from an earlier run or incomplete: check the log below.
     </p>
   {% endif %}
 

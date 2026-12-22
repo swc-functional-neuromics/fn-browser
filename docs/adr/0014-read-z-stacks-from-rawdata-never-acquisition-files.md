@@ -68,3 +68,10 @@ regenerated in the new one.
   rather than when a session has any `rawdata/` folder at all.
 - URLs are longer, and every existing link and QC record from the previous
   layout stops working. There are none worth keeping yet.
+
+## Addendum (2026-12-22)
+
+The overview page now lists every file in a subject's folders by name and
+size, including the acquisition files, so reviewers can see what else has
+been acquired. This replaces "never handles acquisition files or their
+sizes" above. Their contents are still never opened.

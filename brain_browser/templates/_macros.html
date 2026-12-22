@@ -1,0 +1,24 @@
+{% from "_icons.html" import folder_icon %}
+
+{% set ZSTACK = "In-vivo z-stack" %}
+
+{% macro badge(status) %}<span class="badge badge-{{ status|replace(" ", "-") }}">{{ status }}</span>{% endmacro %}
+
+{% macro folder_button(url) %}
+  <form method="post" action="{{ url }}" class="folder-form">
+    <button type="submit" class="open-folder" title="Open subject folder" aria-label="Open subject folder">{{ folder_icon() }}</button>
+  </form>
+{% endmacro %}
+
+{# The top of a review page. `item` is what's being reviewed, `data` which
+   kind it is, and `run_label` tells it apart from others in its session. #}
+{% macro review_header(item, data, run_label, status, open_folder_url) %}
+  <h1>{{ item.subject }} &middot; {{ item.session }} &middot; {{ data }}{% if run_label %} ({{ run_label }}){% endif %}</h1>
+  <div class="review-location">
+    <span>
+      <span class="path">rawdata/{{ item.subject }}/{{ item.session }}/{{ item.datatype }}/</span>
+      {{ folder_button(open_folder_url) }}
+    </span>
+    {{ badge(status) }}
+  </div>
+{% endmacro %}
