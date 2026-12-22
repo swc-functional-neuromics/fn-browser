@@ -27,7 +27,7 @@ from brain_browser.imaging import (
     slice_png,
     stack_info,
 )
-from brain_browser.layout import Stack, find_stack, list_stacks
+from brain_browser.layout import ImageKey, Stack, find_stack, list_stacks
 from brain_browser.logs import Commit, find_commit, find_result, read_log, trim_log
 from brain_browser.metadata import MetadataError, read_slice_table, read_stack_metadata
 from brain_browser.plot import registration_plot
@@ -125,9 +125,7 @@ def create_app(config_path: Path) -> Flask:
         segments, so the 404 behavior only has to be right in one
         place."""
         experiment = _get_available_experiment(exp)
-        stack = find_stack(
-            experiment.path, subject, session, datatype, name
-        )
+        stack = find_stack(experiment.path, ImageKey(subject, session, datatype, name))
         if stack is None:
             abort(404)
         return experiment, stack

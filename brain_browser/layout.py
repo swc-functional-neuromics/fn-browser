@@ -1,6 +1,7 @@
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from typing import NamedTuple
 
 # Channel labels are letters and digits only, which is all the pipeline
 # accepts, so a hand-renamed copy such as "red copy" or "red_old" isn't
@@ -12,6 +13,8 @@ _CHANNEL_KEY = "_channel-"
 _SLICES = "_data-slices.csv"
 _LOG_KEY = "_software-zplanes2tiff_datetime-"
 _QC = "_data-qc.json"
+# The folder of original ScanImage files that a z-stack is built from.
+_ZSTACK_ORIGINALS = "_software-scanimage"
 # Files the z-stack pipeline writes into rawdata/<subject>/<session>/<datatype>/.
 # Any one of them is enough to show a stack's run happened, so a run that
 # failed before writing its TIFFs still appears (with its log) rather than
@@ -43,6 +46,16 @@ def _files(folder: Path) -> list[Path]:
     return [p for p in folder.iterdir() if p.is_file() and not p.name.startswith(".")]
 
 
+class ImageKey(NamedTuple):
+    """What identifies one reviewable item, and the order they sort in: its
+    rawdata/<subject>/<session>/<datatype>/ folder, then its name there."""
+
+    subject: str
+    session: str
+    datatype: str
+    name: str
+
+
 @dataclass(frozen=True)
 class Stack:
     """One reviewable unit: the z-stack files sharing one name stem in
@@ -57,8 +70,8 @@ class Stack:
     path: Path
 
     @property
-    def key(self) -> tuple[str, str, str, str]:
-        return (self.subject, self.session, self.datatype, self.name)
+    def key(self) -> ImageKey:
+        return ImageKey(self.subject, self.session, self.datatype, self.name)
 
     @property
     def prefix(self) -> str:
@@ -112,6 +125,21 @@ class Stack:
         """Where this stack's QC record is, or will be, kept."""
         return self.path / (self.prefix + _QC)
 
+    def entries(self) -> list[Path]:
+        """Everything in the folder that belongs to this stack: the
+        pipeline's outputs, from every run, and the QC record if there is
+        one."""
+        entries = []
+        for p in _files(self.path):
+            # Named as the pipeline names its outputs, with this stack's own
+            # prefix, e.g. sub-001_ses-001. Another stack in the same folder,
+            # such as a second run-, has a different prefix.
+            if (m := _STACK_OUTPUT.fullmatch(p.name)) and m["prefix"] == self.prefix:
+                entries.append(p)
+        if self.qc_path().is_file():
+            entries.append(self.qc_path())
+        return entries
+
     def sidecars(self) -> list[Path]:
         """*.md notes in the stack's folder, such as the acquisition
         parameters, sorted. Only these and the stack's own files are ever
@@ -120,60 +148,138 @@ class Stack:
         return sorted(p for p in _files(self.path) if p.suffix == ".md")
 
 
-def list_stacks(root: Path) -> list[Stack]:
-    """Every z-stack under rawdata/sub-*/ses-*/<datatype>/, found from the
-    pipeline's own output names, skipping dot-named directories at any
-    level."""
-    stacks = []
-    for folder in _glob_dirs(root / "rawdata", "sub-*/ses-*/*"):
-        if folder.name.endswith("_software-scanimage"):
-            continue  # acquisition files are never read, even if misplaced (ADR 0014)
-        # A stack's files (channels, slice table, logs) all share its prefix;
-        # collect each prefix once, so each stack is listed once.
-        prefixes = set()
-        for p in _files(folder):
-            if m := _STACK_OUTPUT.fullmatch(p.name):
-                prefixes.add(m["prefix"])
-        for prefix in prefixes:
-            stacks.append(
-                Stack(
-                    subject=folder.parts[-3],
-                    session=folder.parts[-2],
-                    datatype=folder.name,
-                    name=prefix + _STACK_SUFFIX,
-                    path=folder,
+@dataclass(frozen=True)
+class FileSummary:
+    """A file, or a whole subfolder counted as one entry, that the app
+    lists but never opens."""
+
+    name: str
+    n_files: int
+    size: int
+
+
+@dataclass(frozen=True)
+class DataFolder:
+    """One rawdata/<subject>/<session>/<datatype>/ folder and the
+    z-stacks in it."""
+
+    subject: str
+    session: str
+    datatype: str
+    path: Path
+    stacks: tuple[Stack, ...]
+
+    def unprocessed(self) -> list[str]:
+        """Prefixes of acquisitions with no z-stack yet: a
+        <prefix>_software-scanimage folder but no pipeline output of the
+        same prefix. Compared by prefix, not by session, so one run- still
+        waiting isn't hidden by another that's done."""
+        processed = {s.prefix for s in self.stacks}
+        acquired = {
+            p.name.removesuffix(_ZSTACK_ORIGINALS)
+            for p in _glob_dirs(self.path, "*" + _ZSTACK_ORIGINALS)
+        }
+        return sorted(acquired - processed)
+
+    def other_files(self) -> list[FileSummary]:
+        """Everything here that isn't a z-stack's own file, sorted by name.
+        Only names and sizes are read, never contents (ADR 0014). This
+        looks up every file's size, including those in subfolders, which
+        is fine for the tens of files expected here but would be slow over
+        a network for a folder of thousands."""
+        own = {p for s in self.stacks for p in s.entries()}
+        entries = []
+        for p in sorted(self.path.iterdir()):
+            if p in own or p.name.startswith("."):
+                continue
+            if p.is_dir():
+                name = p.name + "/"
+                files = [
+                    f for f in p.rglob("*") if f.is_file() and not f.name.startswith(".")
+                ]
+            else:
+                name = p.name
+                files = [p]
+            entries.append(
+                FileSummary(
+                    name=name,
+                    n_files=len(files),
+                    size=sum(f.stat().st_size for f in files),
                 )
             )
-    stacks.sort(key=lambda d: d.key)
-    return stacks
+        return entries
 
 
-def find_stack(
-    root: Path, subject: str, session: str, datatype: str, name: str
-) -> Stack | None:
+@dataclass(frozen=True)
+class Subject:
+    """One rawdata/<subject>/ folder. `folders` is empty for a subject
+    with no data yet."""
+
+    name: str
+    path: Path
+    folders: tuple[DataFolder, ...]
+
+
+def _stacks_in(folder: Path, subject: str, session: str) -> tuple[Stack, ...]:
+    """The z-stacks in one <datatype> folder, found from the pipeline's
+    own output names."""
+    if folder.name.endswith(_ZSTACK_ORIGINALS):
+        return ()  # acquisition files are never read, even if misplaced (ADR 0014)
+    # A stack's files (channels, slice table, logs) all share its prefix;
+    # collect each prefix once, so each stack is listed once.
+    prefixes = set()
+    for p in _files(folder):
+        if m := _STACK_OUTPUT.fullmatch(p.name):
+            prefixes.add(m["prefix"])
+    return tuple(
+        Stack(
+            subject=subject,
+            session=session,
+            datatype=folder.name,
+            name=prefix + _STACK_SUFFIX,
+            path=folder,
+        )
+        for prefix in sorted(prefixes)
+    )
+
+
+def list_subjects(root: Path) -> list[Subject]:
+    """Every rawdata/sub-*/ folder, with its ses-*/<datatype>/ folders,
+    skipping dot-named directories at any level."""
+    subjects = []
+    # One loop per level, so each name comes from its own folder rather than
+    # from counting back up a path.
+    for subject in sorted(_glob_dirs(root / "rawdata", "sub-*")):
+        folders = []
+        for session in sorted(_glob_dirs(subject, "ses-*")):
+            for folder in sorted(_glob_dirs(session, "*")):
+                folders.append(
+                    DataFolder(
+                        subject=subject.name,
+                        session=session.name,
+                        datatype=folder.name,
+                        path=folder,
+                        stacks=_stacks_in(folder, subject.name, session.name),
+                    )
+                )
+        subjects.append(Subject(name=subject.name, path=subject, folders=tuple(folders)))
+    return subjects
+
+
+def list_stacks(root: Path) -> list[Stack]:
+    """Every z-stack under rawdata/, sorted by key."""
+    stacks = [
+        s for subject in list_subjects(root) for f in subject.folders for s in f.stacks
+    ]
+    return sorted(stacks, key=lambda s: s.key)
+
+
+def find_stack(root: Path, key: ImageKey) -> Stack | None:
     """Look up one stack by key, rather than building
-    root/"rawdata"/subject/session/datatype directly. These arguments come
+    root/"rawdata"/subject/session/datatype directly. The key's parts come
     straight from URL path segments, and a value like subject=".." could
     walk outside rawdata/ before any existence check ran. Matching against
     the already-validated listing means that can't happen - no value can
     match a key it was never discovered under. The O(n) scan this implies
     is fine at the expected scale of dozens of stacks per experiment root."""
-    target = (subject, session, datatype, name)
-    for stack in list_stacks(root):
-        if stack.key == target:
-            return stack
-    return None
-
-
-def unprocessed_sessions(root: Path) -> list[tuple[str, str]]:
-    """(subject, session) pairs with original acquisition files (a
-    *_software-scanimage folder) but no z-stack yet. Compares whole
-    sessions, so it assumes one acquisition per session: once one run-
-    of a session has a stack, another run- still waiting is missed.
-    Revisit when run- names are in use."""
-    processed = {(d.subject, d.session) for d in list_stacks(root)}
-    acquired = {
-        (p.parts[-4], p.parts[-3])
-        for p in _glob_dirs(root / "rawdata", "sub-*/ses-*/*/*_software-scanimage")
-    }
-    return sorted(acquired - processed)
+    return next((s for s in list_stacks(root) if s.key == key), None)

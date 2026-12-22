@@ -63,10 +63,8 @@ regenerated in the new one.
   folders and those folders can't be read-only. Keeping records under
   `derivatives/` instead would allow that, but would separate each verdict
   from the files it judges; keeping them together was preferred.
-- A session counts as unprocessed when it has a `*_software-scanimage`
-  folder but no stack, rather than when it has any `rawdata/` folder at all.
-  This compares whole sessions, so it assumes one acquisition per session:
-  once one `run-` of a session has a stack, another still waiting isn't
-  reported. Accepted while `run-` names aren't in use.
+- An acquisition counts as unprocessed when there is a
+  `<prefix>_software-scanimage` folder but no stack with the same prefix,
+  rather than when a session has any `rawdata/` folder at all.
 - URLs are longer, and every existing link and QC record from the previous
   layout stops working. There are none worth keeping yet.
