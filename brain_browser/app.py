@@ -1,3 +1,4 @@
+import re
 import subprocess
 from dataclasses import dataclass
 from datetime import datetime
@@ -17,6 +18,7 @@ from flask import (
     render_template,
     request,
 )
+from werkzeug.routing import BaseConverter
 
 from brain_browser.config import load_config
 from brain_browser.imaging import (
@@ -27,9 +29,13 @@ from brain_browser.imaging import (
     stack_info,
 )
 from brain_browser.layout import (
+    HCR_SUFFIX,
+    STACK_SUFFIX,
     FileSummary,
+    HcrImages,
     ImageKey,
     Stack,
+    find_hcr,
     find_stack,
     list_stacks,
     list_subjects,
@@ -44,11 +50,29 @@ from brain_browser.logs import (
 )
 from brain_browser.metadata import MetadataError, read_slice_table, read_stack_metadata
 from brain_browser.plot import registration_plot
-from brain_browser.qc import VERDICTS, QCReadError, QCRecord, read_qc, status, write_qc
+from brain_browser.qc import (
+    VERDICTS,
+    QCReadError,
+    QCRecord,
+    read_qc,
+    record_status,
+    status,
+    write_qc,
+)
 
 # Shown on the overview page in place of a QC status, for a stack with no
 # images because its run failed.
 PIPELINE_FAILED = "pipeline failed"
+
+
+# Every review page's URL has the same shape, so these pick the page from how
+# the last part ends: <zstack:name> or <hcr:name> in a route.
+class ZStackConverter(BaseConverter):
+    regex = "[^/]+" + re.escape(STACK_SUFFIX)
+
+
+class HcrConverter(BaseConverter):
+    regex = "[^/]+" + re.escape(HCR_SUFFIX)
 
 
 def image_url(exp: str, key: ImageKey) -> str:
@@ -63,7 +87,7 @@ def open_folder_url(exp: str, subject: str) -> str:
     return f"/e/{quote(exp, safe='')}/{quote(subject, safe='')}/open-folder"
 
 
-def _run_label(item: Stack) -> str:
+def _run_label(item: Stack | HcrImages) -> str:
     """What the item's file names add to its subject and session, e.g.
     "run-02", or "" when they add nothing."""
     folders = item.subject.split("_") + item.session.split("_")
@@ -135,12 +159,43 @@ class StackRow:
 
 
 @dataclass
+class HcrRow:
+    """One set of HCR images on the overview page."""
+
+    images: HcrImages
+    url: str
+    status: str
+    notes: str
+    n_files: int
+    size: int
+
+
+@dataclass
+class HcrFile:
+    """One line of the HCR review page's file list."""
+
+    name: str
+    size: int
+
+
+@dataclass
+class QCForm:
+    """What the QC form shared by every review page needs."""
+
+    url: str
+    record: QCRecord
+    unreadable: bool
+    updated_display: str
+
+
+@dataclass
 class FolderRow:
     """One <datatype> folder within a subject's details."""
 
     session: str
     datatype: str
     stacks: list[StackRow]
+    hcr: list[HcrRow]
     unprocessed: list[str]
     others: list[FileSummary]
 
@@ -164,6 +219,56 @@ def _file_size(n_bytes: int) -> str:
         return f"{n_bytes / 1e3:.1f} kB"
     else:
         return f"{n_bytes} bytes"
+
+
+def _qc_form(review_url: str, path: Path) -> QCForm:
+    try:
+        record, unreadable = read_qc(path), False
+    except QCReadError:
+        record, unreadable = QCRecord(), True
+    return QCForm(
+        url=f"{review_url}qc",
+        record=record,
+        unreadable=unreadable,
+        updated_display=_format_timestamp(record.updated) if record.updated else "never",
+    )
+
+
+def _save_qc(path: Path, review_url: str) -> Response:
+    """Write the submitted QC form to `path`, then return to its page."""
+    verdict = request.form.get("verdict", "")
+    # Distinguishes "notes" being omitted from the POST body (any
+    # future caller other than today's form, e.g. a verdict-only
+    # quick-set control) from it being submitted as an empty string
+    # (the user deliberately cleared the textarea) - only the
+    # latter should actually erase existing notes.
+    notes = request.form.get("notes")
+    if notes is None:
+        try:
+            notes = read_qc(path).notes
+        except QCReadError:
+            notes = ""
+    try:
+        write_qc(path, verdict, notes)
+    except ValueError:
+        abort(400)
+    return redirect(review_url, code=303)
+
+
+def _hcr_row(exp: str, images: HcrImages) -> HcrRow:
+    try:
+        notes = read_qc(images.qc_path()).notes
+    except QCReadError:
+        notes = ""
+    files = images.images()
+    return HcrRow(
+        images=images,
+        url=image_url(exp, images.key),
+        status=str(record_status(images.qc_path())),
+        notes=notes,
+        n_files=len(files),
+        size=sum(f.stat().st_size for f in files),
+    )
 
 
 def _stack_row(exp: str, stack: Stack) -> StackRow:
@@ -207,6 +312,7 @@ def _stack_row(exp: str, stack: Stack) -> StackRow:
 def create_app(config_path: Path) -> Flask:
     app = Flask(__name__)
     app.add_template_filter(_file_size, "file_size")
+    app.url_map.converters.update(zstack=ZStackConverter, hcr=HcrConverter)
     app.config["EXPERIMENTS"] = {e.name: e for e in load_config(config_path)}
 
     @app.context_processor
@@ -253,6 +359,7 @@ def create_app(config_path: Path) -> Flask:
                         session=folder.session,
                         datatype=folder.datatype,
                         stacks=[_stack_row(exp, s) for s in folder.stacks],
+                        hcr=[_hcr_row(exp, h) for h in folder.hcr],
                         unprocessed=folder.unprocessed(),
                         others=folder.other_files(),
                     )
@@ -285,7 +392,7 @@ def create_app(config_path: Path) -> Flask:
     stack_bp = Blueprint(
         "stack",
         __name__,
-        url_prefix="/e/<exp>/<subject>/<session>/<datatype>/<name>",
+        url_prefix="/e/<exp>/<subject>/<session>/<datatype>/<zstack:name>",
     )
 
     @stack_bp.route("/thumb/<channel>.png")
@@ -374,13 +481,6 @@ def create_app(config_path: Path) -> Flask:
         # match this log.
         latest_run_failed = log_path is not None and run_failed(result)
 
-        try:
-            record = read_qc(stack.qc_path())
-            qc_unreadable = False
-        except QCReadError:
-            record = QCRecord()
-            qc_unreadable = True
-
         return render_template(
             "review.html",
             stack=stack,
@@ -400,9 +500,7 @@ def create_app(config_path: Path) -> Flask:
             result=result,
             run_failed=latest_run_failed,
             log_text=log_text,
-            record=record,
-            updated_display=_format_timestamp(record.updated) if record.updated else "never",
-            qc_unreadable=qc_unreadable,
+            qc=_qc_form(review_url, stack.qc_path()),
             verdicts=VERDICTS,
             status=status(stack),
         )
@@ -466,26 +564,46 @@ def create_app(config_path: Path) -> Flask:
     @stack_bp.route("/qc", methods=["POST"])
     def save_qc(exp, subject, session, datatype, name):
         _, stack = _get_stack(exp, subject, session, datatype, name)
-
-        verdict = request.form.get("verdict", "")
-        # Distinguishes "notes" being omitted from the POST body (any
-        # future caller other than today's form, e.g. a verdict-only
-        # quick-set control) from it being submitted as an empty string
-        # (the user deliberately cleared the textarea) - only the
-        # latter should actually erase existing notes.
-        notes = request.form.get("notes")
-        if notes is None:
-            try:
-                notes = read_qc(stack.qc_path()).notes
-            except QCReadError:
-                notes = ""
-        try:
-            write_qc(stack.qc_path(), verdict, notes)
-        except ValueError:
-            abort(400)
-
-        return redirect(image_url(exp, stack.key), code=303)
+        return _save_qc(stack.qc_path(), image_url(exp, stack.key))
 
     app.register_blueprint(stack_bp)
+
+    hcr_bp = Blueprint(
+        "hcr",
+        __name__,
+        url_prefix="/e/<exp>/<subject>/<session>/<datatype>/<hcr:name>",
+    )
+
+    def _get_hcr(exp, subject, session, datatype, name):
+        experiment = _get_available_experiment(exp)
+        images = find_hcr(experiment.path, ImageKey(subject, session, datatype, name))
+        if images is None:
+            abort(404)
+        return images
+
+    @hcr_bp.route("/")
+    def review(exp, subject, session, datatype, name):
+        images = _get_hcr(exp, subject, session, datatype, name)
+        review_url = image_url(exp, images.key)
+        return render_template(
+            "hcr.html",
+            images=images,
+            run_label=_run_label(images),
+            open_folder_url=open_folder_url(exp, images.subject),
+            status=record_status(images.qc_path()),
+            files=[
+                HcrFile(name=str(f.relative_to(images.path)), size=f.stat().st_size)
+                for f in images.images()
+            ],
+            qc=_qc_form(review_url, images.qc_path()),
+            verdicts=VERDICTS,
+        )
+
+    @hcr_bp.route("/qc", methods=["POST"])
+    def save_qc(exp, subject, session, datatype, name):
+        images = _get_hcr(exp, subject, session, datatype, name)
+        return _save_qc(images.qc_path(), image_url(exp, images.key))
+
+    app.register_blueprint(hcr_bp)
 
     return app

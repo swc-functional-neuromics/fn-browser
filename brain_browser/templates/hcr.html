@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "_macros.html" import HCR, review_header %}
+{% block content %}
+  {{ review_header(images, HCR, run_label, status, open_folder_url) }}
+
+  <p>
+    HCR images aren't shown here: open them in your usual software, then
+    record one verdict for the whole set. Use the notes to say if there's a
+    problem with a particular image.
+  </p>
+
+  <table class="hcr-files">
+    <tr><th>File</th><th>Size</th></tr>
+    {% for f in files %}
+      <tr><td>{{ f.name }}</td><td>{{ f.size|file_size }}</td></tr>
+    {% endfor %}
+  </table>
+
+  {% include "_qc_form.html" %}
+{% endblock %}
