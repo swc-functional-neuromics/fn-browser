@@ -1,6 +1,6 @@
 # How an experiment folder must be laid out
 
-brain-browser finds z-stacks by their file names, so an experiment folder has
+fn-browser finds z-stacks by their file names, so an experiment folder has
 to follow the layout below. It is the
 [NeuroBlueprint](https://neuroblueprint.neuroinformatics.dev/) layout, and the
 z-stack pipeline writes its files this way when given an output folder and a
@@ -22,13 +22,13 @@ my-experiment/                                   the folder experiments.json poi
                 ├── sub-001_ses-001_data-zstack_channel-red.json
                 ├── sub-001_ses-001_data-slices.csv
                 ├── sub-001_ses-001_software-zplanes2tiff_datetime-20261116T134532.log
-                ├── sub-001_ses-001_data-qc.json         written by brain-browser
+                ├── sub-001_ses-001_data-qc.json         written by fn-browser
                 └── z-stack parameters.md                notes, shown on the review page
 ```
 
 ## Folders
 
-- **`rawdata/`** sits directly in the experiment folder. brain-browser reads
+- **`rawdata/`** sits directly in the experiment folder. fn-browser reads
   nothing outside it, including `derivatives/`.
 - **Subject folders** start with `sub-`, e.g. `sub-001_id-abc`.
 - **Session folders** start with `ses-`, e.g. `ses-001`.
@@ -58,7 +58,7 @@ subject and session, e.g. `sub-001_ses-001`. The subject folder's extra
 - **Anything named like a pipeline output appears as its own stack,** under
   its own prefix: a stray `old_data-slices.csv` shows up as a stack called
   `old_data-zstack`, beside the real one rather than mixed into it.
-- **The acquisition folder is never opened.** brain-browser reads only the
+- **The acquisition folder is never opened.** fn-browser reads only the
   stack's own files and the `*.md` notes beside them.
 - **A failed pipeline run still shows.** A stack is listed as soon as any of
   its files exists, so a run that stopped before writing its TIFFs appears
@@ -89,7 +89,7 @@ ses-002/anat/
 ├── sub-001_ses-002_data-hcr_objective-4x.xml
 ├── sub-001_ses-002_data-hcr_objective-20x_desc-stitched.h5
 ├── sub-001_ses-002_data-hcr_objective-20x_desc-stitched.xml
-└── sub-001_ses-002_data-qc.json                     written by brain-browser
+└── sub-001_ses-002_data-qc.json                     written by fn-browser
 ```
 
 - **One verdict covers the whole set** of files sharing a prefix. Use the
@@ -116,7 +116,7 @@ anat/
 └── sub-001_ses-001_run-02_data-slices.csv
 ```
 
-Each `run-` is a separate z-stack in brain-browser, with its own review page
+Each `run-` is a separate z-stack in fn-browser, with its own review page
 and its own QC record (`sub-001_ses-001_run-01_data-qc.json`).
 
 `run-` numbers a separate acquisition. Re-running the pipeline on the same

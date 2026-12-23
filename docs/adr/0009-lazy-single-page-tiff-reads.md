@@ -27,7 +27,7 @@ misidentified file before any pixel read is attempted (see
 Consequences). `read_slice` reads exactly one page via
 `pages[index].asarray()`, and turns any failure other than a
 genuine out-of-range index into `UnsupportedStack`. Nothing in
-`brain_browser/imaging.py` loads a whole stack into memory at once.
+`fn_browser/imaging.py` loads a whole stack into memory at once.
 
 ## Consequences
 

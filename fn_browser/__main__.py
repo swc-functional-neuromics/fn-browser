@@ -1,7 +1,7 @@
 import argparse
 from pathlib import Path
 
-from brain_browser.app import create_app
+from fn_browser.app import create_app
 
 
 def main():

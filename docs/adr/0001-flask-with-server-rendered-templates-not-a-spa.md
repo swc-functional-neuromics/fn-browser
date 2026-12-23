@@ -6,7 +6,7 @@ Accepted — 2026-10-20
 
 ## Context
 
-As the README describes, brain-browser's whole job is reviewing derivative
+As the README describes, fn-browser's whole job is reviewing derivative
 imaging data and recording a verdict — essentially rendering a folder's
 worth of files as pages (an experiment overview, a per-derivative review
 page), plus one dynamic endpoint that serves a single auto-contrasted
@@ -36,7 +36,7 @@ the frontend.
 
 ## Consequences
 
-- Jinja templates (`brain_browser/templates/*.html`) render entirely on
+- Jinja templates (`fn_browser/templates/*.html`) render entirely on
   the server; the browser receives a complete, ready-to-display page on
   every load — no client-side framework builds or owns the DOM.
 - The only place the browser actively manipulates the page is the slice

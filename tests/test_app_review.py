@@ -4,8 +4,8 @@ import re
 import numpy as np
 import tifffile
 
-from brain_browser.app import create_app
-from brain_browser.qc import read_qc
+from fn_browser.app import create_app
+from fn_browser.qc import read_qc
 from tests.conftest import (
     LOG,
     NEXT_REVIEW_URL,
@@ -61,7 +61,7 @@ def test_review_page_breadcrumbs(client):
 
     links = re.findall(r'<a href="([^"]+)">([^<]+)</a>', crumbs)
     assert links == [
-        ("/", "brain-browser"),
+        ("/", "fn-browser"),
         ("/e/exp/", "exp"),
         ("/e/exp/?open=sub-001_id-A#open-subject", "sub-001_id-A"),
     ]
@@ -108,7 +108,7 @@ def test_unknown_channel_404(client):
 
 
 def test_slice_manual_contrast(client, experiment_root):
-    from brain_browser.imaging import slice_png
+    from fn_browser.imaging import slice_png
 
     green = experiment_root / STACK_DIR / channel_file("green")
 

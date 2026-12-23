@@ -1,4 +1,4 @@
-from brain_browser.logs import (
+from fn_browser.logs import (
     Commit,
     find_commit,
     find_result,

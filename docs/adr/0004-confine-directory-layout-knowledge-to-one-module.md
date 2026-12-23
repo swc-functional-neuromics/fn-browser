@@ -17,7 +17,7 @@ A general-purpose NeuroBlueprint navigation API was considered — a
 reusable library any tool could use to walk this kind of directory
 structure. It was rejected for this iteration: building a general API
 means designing for structural variation that hasn't been observed yet,
-and brain-browser only needs enough navigation to support its own two
+and fn-browser only needs enough navigation to support its own two
 pages (overview and review). Contributing this navigation logic upstream
 to datashuttle (the tool that helps data providers follow the NeuroBlueprint
 structure) was also considered and parked as a separate, future project —
@@ -29,7 +29,7 @@ library" would slow down both.
 All knowledge of folder names and nesting (`derivatives/`, `sub-*`,
 `ses-*`, datatype/name segments, which files count as channels, where
 rawdata sidecars and pipeline logs live) is confined to a single
-module, `brain_browser/layout.py`. Every other module works only
+module, `fn_browser/layout.py`. Every other module works only
 through the `Derivative` objects that module produces — none of them
 re-derives a derivative's location from subject/session/datatype/name
 strings itself.

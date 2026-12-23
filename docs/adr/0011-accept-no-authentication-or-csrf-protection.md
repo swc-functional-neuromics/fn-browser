@@ -10,7 +10,7 @@ Accepted — 2026-10-26
 reachable by anyone or anything that can send it an HTTP POST — there's no
 login, no session, no CSRF token, and no check of a request's origin.
 Confirmed this is also the *only* write path in the whole package: nothing
-else in `brain_browser` ever writes, deletes, or renames a file, so the
+else in `fn_browser` ever writes, deletes, or renames a file, so the
 worst case of this gap is a wrong or vandalized QC verdict/notes, never
 damage to the underlying TIFFs, rawdata, or pipeline logs.
 

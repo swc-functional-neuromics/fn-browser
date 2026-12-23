@@ -4,7 +4,7 @@ import re
 import numpy as np
 import tifffile
 
-from brain_browser.app import _file_size, create_app
+from fn_browser.app import _file_size, create_app
 from tests.conftest import (
     LOG,
     QC,
@@ -29,7 +29,7 @@ def test_home_page_groups_subjects_by_experiment(tmp_path, experiment_root):
     response = client.get("/")
 
     assert response.status_code == 200
-    assert "<h1>brain-browser</h1>" in response.get_data(as_text=True)
+    assert "<h1>fn-browser</h1>" in response.get_data(as_text=True)
     exp, gone, second = response.get_data(as_text=True).split('<h2 class="experiment">')[1:]
     assert '<a href="/e/exp/">exp</a> (4 subjects)' in exp
     assert "sub-001_id-A" in exp and "sub-009" not in exp
@@ -43,7 +43,7 @@ def test_experiment_page_shows_only_that_experiment(client):
 
     assert "<h1>exp</h1>" in html
     assert "gone" not in html
-    assert '<a href="/">brain-browser</a>' in html
+    assert '<a href="/">fn-browser</a>' in html
 
 
 def test_experiment_page_can_open_one_subject(client):

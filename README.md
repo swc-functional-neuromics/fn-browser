@@ -1,4 +1,8 @@
-# brain-browser
+# fn-browser
+
+The functional neuromics browser: installed as
+`functional-neuromics-browser`, imported as `fn_browser`, and run as
+`fn-browser`.
 
 A small local-first web app for reviewing imaging data (e.g.
 z-stacks) produced by an imaging pipeline, scrubbing through slices with
@@ -35,7 +39,7 @@ cp experiments.example.json experiments.json
 Then run it:
 
 ```
-python -m brain_browser
+fn-browser
 ```
 
 and open http://127.0.0.1:5000/. `--config`, `--host`, and `--port`

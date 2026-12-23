@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from brain_browser.config import Experiment, load_config
+from fn_browser.config import Experiment, load_config
 
 
 def write_config(tmp_path: Path, data: dict) -> Path:

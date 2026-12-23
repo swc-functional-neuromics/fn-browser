@@ -8,7 +8,7 @@ Superseded by [0014](0014-read-z-stacks-from-rawdata-never-acquisition-files.md)
 
 ## Context
 
-brain-browser's job is to help a reviewer QC *derivative* outputs (z-stacks
+fn-browser's job is to help a reviewer QC *derivative* outputs (z-stacks
 today, more types later) by scrubbing through slices and recording a
 verdict. `rawdata/` holds the original acquisition data those derivatives
 were built from, plus small markdown sidecars describing acquisition
