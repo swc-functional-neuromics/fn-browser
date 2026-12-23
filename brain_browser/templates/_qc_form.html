@@ -1,0 +1,27 @@
+{# Needs `qc` (a QCForm) and `verdicts`. #}
+<section class="qc-section">
+  <h2>QC record</h2>
+  <form method="post" action="{{ qc.url }}" id="qc-form">
+    {% if qc.unreadable %}
+      <p class="warning">
+        The QC record is unreadable — saving here will replace it.
+      </p>
+    {% endif %}
+    <div class="qc-fields">
+      <label class="field-label">Verdict</label>
+      <div class="verdict-options">
+        {% for v in verdicts %}
+          <label>
+            <input type="radio" name="verdict" value="{{ v }}"
+                   {% if v == qc.record.verdict %}checked{% endif %}>
+            {{ v }}
+          </label>
+        {% endfor %}
+      </div>
+      <label class="field-label" for="notes-field">Notes</label>
+      <textarea id="notes-field" name="notes" rows="4">{{ qc.record.notes }}</textarea>
+    </div>
+    <p class="updated">Last updated: {{ qc.updated_display }}</p>
+    <button type="submit">Save</button>
+  </form>
+</section>

@@ -4,6 +4,7 @@ import numpy as np
 from brain_browser.layout import (
     FileSummary,
     ImageKey,
+    find_hcr,
     find_stack,
     list_stacks,
     list_subjects,
@@ -328,3 +329,58 @@ def test_slice_table_path(experiment_root):
 
     assert stacks[SUB_001].slice_table_path() == experiment_root / STACK_DIR / SLICES
     assert stacks[SUB_002].slice_table_path() is None
+
+
+def _hcr(root):
+    return [h for s in list_subjects(root) for f in s.folders for h in f.hcr]
+
+
+def test_hcr_found_by_name(tmp_path):
+    folder = tmp_path / "rawdata/sub-001/ses-002/anat"
+    originals = folder / "sub-001_ses-002_data-hcr_software-niselements"
+    originals.mkdir(parents=True)
+    (originals / "4x_overview.nd2").write_bytes(b"")
+    (originals / ".DS_Store").write_bytes(b"")
+    for name in (
+        "sub-001_ses-002_data-hcr_objective-4x.h5",
+        "sub-001_ses-002_data-hcr.tiff",
+        "sub-001_ses-002_round-02_data-hcr_objective-4x.h5",
+        "._sub-001_ses-002_data-hcr_objective-4x.h5",
+        "sub-001_ses-002_data-qc.json",
+        "sub-001_ses-002_data-hcrtest.h5",
+        "20x_tilestack.nd2",
+    ):
+        (folder / name).write_bytes(b"")
+
+    first, second = _hcr(tmp_path)
+
+    assert first.key == ("sub-001", "ses-002", "anat", "sub-001_ses-002_data-hcr")
+    assert [p.name for p in first.images()] == [
+        "sub-001_ses-002_data-hcr.tiff",
+        "sub-001_ses-002_data-hcr_objective-4x.h5",
+        "4x_overview.nd2",
+    ]
+    assert first.qc_path() == folder / "sub-001_ses-002_data-qc.json"
+    assert second.name == "sub-001_ses-002_round-02_data-hcr"
+    assert list_stacks(tmp_path) == []
+
+
+def test_other_files_leaves_out_hcr(tmp_path):
+    folder = tmp_path / "rawdata/sub-001/ses-002/anat"
+    (folder / "sub-001_ses-002_data-hcr_software-niselements").mkdir(parents=True)
+    for name in ("sub-001_ses-002_data-hcr.h5", "sub-001_ses-002_data-qc.json", "notes.txt"):
+        (folder / name).write_bytes(b"")
+
+    [subject] = list_subjects(tmp_path)
+
+    assert [f.name for f in subject.folders[0].other_files()] == ["notes.txt"]
+
+
+def test_find_hcr(tmp_path):
+    folder = tmp_path / "rawdata/sub-001/ses-002/anat"
+    folder.mkdir(parents=True)
+    (folder / "sub-001_ses-002_data-hcr.h5").write_bytes(b"")
+    key = ImageKey("sub-001", "ses-002", "anat", "sub-001_ses-002_data-hcr")
+
+    assert find_hcr(tmp_path, key).key == key
+    assert find_hcr(tmp_path, key._replace(name="..")) is None

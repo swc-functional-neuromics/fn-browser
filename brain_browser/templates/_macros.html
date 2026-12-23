@@ -1,6 +1,7 @@
 {% from "_icons.html" import folder_icon %}
 
 {% set ZSTACK = "In-vivo z-stack" %}
+{% set HCR = "Ex-vivo HCR" %}
 
 {% macro badge(status) %}<span class="badge badge-{{ status|replace(" ", "-") }}">{{ status }}</span>{% endmacro %}
 

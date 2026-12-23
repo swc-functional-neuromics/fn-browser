@@ -50,6 +50,7 @@ subject and session, e.g. `sub-001_ses-001`. The subject folder's extra
 | `<prefix>_software-zplanes2tiff_datetime-<time>.log` | one log per pipeline run; the newest is shown |
 | `<prefix>_data-qc.json` | the QC verdict and notes, written when you save a review |
 | `<prefix>_software-scanimage/` | the original acquisition files |
+| `<prefix>_data-hcr...` | ex-vivo HCR images, or folders of them (see below) |
 | `*.md` | free-text notes about the acquisition, shown on the review page |
 
 - **Channel labels** are the part after `channel-`, e.g. `green`, and are
@@ -70,6 +71,31 @@ subject and session, e.g. `sub-001_ses-001`. The subject folder's extra
   never opened.
 - **Reviewers need write access** to the data type folder, to save the QC
   record there.
+
+## Ex-vivo HCR images
+
+Any file or folder whose name starts `<prefix>_data-hcr` counts as HCR
+imaging, in any format. For example:
+
+```
+ses-002/anat/
+├── sub-001_ses-002_data-hcr_software-niselements/   originals, names unchanged
+│   ├── 4x_overview.nd2
+│   └── 20x_tilestack.nd2
+├── sub-001_ses-002_data-hcr_objective-4x.h5
+├── sub-001_ses-002_data-hcr_objective-4x.xml
+├── sub-001_ses-002_data-hcr_objective-20x_desc-stitched.h5
+├── sub-001_ses-002_data-hcr_objective-20x_desc-stitched.xml
+└── sub-001_ses-002_data-qc.json                     written by brain-browser
+```
+
+- **One verdict covers the whole set** of files sharing a prefix. Use the
+  notes to describe a problem with one image.
+- **Images aren't shown or opened,** only listed by name and size.
+- **Keep HCR in its own session.** Under the same prefix in the same folder
+  as a z-stack, the two would share one QC record.
+- **Renaming an `.xml` and `.h5` pair** also means updating the `.h5` name
+  written inside the `.xml`.
 
 ## Several z-stacks in one session: `run-`
 

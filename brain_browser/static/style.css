@@ -33,7 +33,7 @@ td {
    line up like a table while each subject stays a <details>. */
 .subject-columns {
   display: grid;
-  grid-template-columns: minmax(12rem, 1fr) 2fr;
+  grid-template-columns: minmax(12rem, 1fr) 1fr 1fr;
   gap: 1rem;
   padding: 0.5rem 0.6rem;
 }
@@ -88,6 +88,14 @@ td {
   display: flex;
   gap: 1rem;
   margin-bottom: 0.6rem;
+}
+
+.subject-details .hcr {
+  margin-bottom: 0.6rem;
+}
+
+.hcr-files {
+  width: auto;
 }
 
 .subject-details .stack img {

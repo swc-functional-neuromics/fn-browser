@@ -185,8 +185,13 @@ def write_qc(path: Path, verdict: str, notes: str) -> QCRecord:
 def status(stack: Stack) -> Status:
     if not stack.channels():
         return Status.NO_OUTPUT
+    return record_status(stack.qc_path())
+
+
+def record_status(path: Path) -> Status:
+    """The status given by the QC record at `path` alone."""
     try:
-        record = read_qc(stack.qc_path())
+        record = read_qc(path)
     except QCReadError:
         return Status.QC_UNREADABLE
     return Status(record.verdict)

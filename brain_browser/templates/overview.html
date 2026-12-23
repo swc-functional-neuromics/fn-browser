@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import ZSTACK, badge, folder_button %}
+{% from "_macros.html" import HCR, ZSTACK, badge, folder_button %}
 {% macro plural(num, noun) %}{{ num }} {{ noun }}{{ "" if num == 1 else "s" }}{% endmacro %}
 {% macro stack_badges(row) %}{{ badge(row.status) }}{% if row.latest_run_failed %} {{ badge("latest run failed") }}{% endif %}{% endmacro %}
 {% block content %}
@@ -9,6 +9,7 @@
     <div class="subject-columns subject-header">
       <span>Subject</span>
       <span>{{ ZSTACK }}</span>
+      <span>{{ HCR }}</span>
     </div>
     {% for subject in subjects %}
       <details class="subject">
@@ -32,6 +33,18 @@
               <span class="none">none</span>
             {% endfor %}
           </span>
+          <span>
+            {% for folder in subject.folders if folder.hcr %}
+              <span class="session-status">
+                {{ folder.session }}
+                {% for row in folder.hcr %}
+                  <a href="{{ row.url }}" title="Review {{ row.images.name }}">{{ badge(row.status) }}</a>
+                {% endfor %}
+              </span>
+            {% else %}
+              <span class="none">none</span>
+            {% endfor %}
+          </span>
         </summary>
 
         <div class="subject-details">
@@ -40,6 +53,7 @@
               <h2>
                 {{ session }}
                 {% if folders|selectattr("stacks")|list or folders|selectattr("unprocessed")|list %}&middot; {{ ZSTACK }}{% endif %}
+                {% if folders|selectattr("hcr")|list %}&middot; {{ HCR }}{% endif %}
               </h2>
               {% for folder in folders %}
                 {% for row in folder.stacks %}
@@ -63,10 +77,17 @@
                 {% for prefix in folder.unprocessed %}
                   <p>{{ prefix }}: acquired, but no z-stack yet {{ badge("not processed") }}</p>
                 {% endfor %}
+                {% for row in folder.hcr %}
+                  <div class="hcr">
+                    <a href="{{ row.url }}">{{ row.images.name }}</a> {{ badge(row.status) }}
+                    <div>{{ plural(row.n_files, "file") }}, {{ row.size|file_size }}</div>
+                    {% if row.notes %}<div class="notes">{{ row.notes }}</div>{% endif %}
+                  </div>
+                {% endfor %}
                 {% if folder.others %}
                   <details class="other-files">
                     <summary>
-                      {{ folder.datatype }}: {{ plural(folder.others|sum(attribute="n_files"), "other file" if folder.stacks else "file") }},
+                      {{ folder.datatype }}: {{ plural(folder.others|sum(attribute="n_files"), "other file" if folder.stacks or folder.hcr else "file") }},
                       {{ folder.others|sum(attribute="size")|file_size }}
                     </summary>
                     <table>

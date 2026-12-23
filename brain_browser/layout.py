@@ -8,20 +8,24 @@ from typing import NamedTuple
 # taken for a channel.
 _LABEL = "[A-Za-z0-9]+"
 # What follows the prefix (e.g. sub-001_ses-001) in each file name.
-_STACK_SUFFIX = "_data-zstack"
+STACK_SUFFIX = "_data-zstack"
 _CHANNEL_KEY = "_channel-"
 _SLICES = "_data-slices.csv"
 _LOG_KEY = "_software-zplanes2tiff_datetime-"
 _QC = "_data-qc.json"
 # The folder of original ScanImage files that a z-stack is built from.
 _ZSTACK_ORIGINALS = "_software-scanimage"
+HCR_SUFFIX = "_data-hcr"
+# Any file or folder named <prefix>_data-hcr, with or without further
+# key-value pairs (e.g. _objective-20x) or an extension.
+_HCR_ENTRY = re.compile(rf"(?P<prefix>.+?){HCR_SUFFIX}(?:[_.].*)?")
 # Files the z-stack pipeline writes into rawdata/<subject>/<session>/<datatype>/.
 # Any one of them is enough to show a stack's run happened, so a run that
 # failed before writing its TIFFs still appears (with its log) rather than
 # vanishing. The QC record isn't one: it's written by this app, not the pipeline.
 _STACK_OUTPUT = re.compile(
     r"(?P<prefix>.+?)(?:"
-    rf"{_STACK_SUFFIX}{_CHANNEL_KEY}{_LABEL}\.(?:tiff|json)"
+    rf"{STACK_SUFFIX}{_CHANNEL_KEY}{_LABEL}\.(?:tiff|json)"
     rf"|{re.escape(_SLICES)}"
     rf"|{_LOG_KEY}[^_]+\.log"
     r")"
@@ -78,7 +82,7 @@ class Stack:
         """The start every file of this stack's run shares, e.g.
         sub-001_ses-001: the per-run files (slice table, log, QC record)
         are named from it rather than from the stack's stem."""
-        return self.name.removesuffix(_STACK_SUFFIX)
+        return self.name.removesuffix(STACK_SUFFIX)
 
     def channels(self) -> dict[str, Path]:
         """Label -> path for each <name>_channel-<label>.tiff here, sorted
@@ -149,6 +153,62 @@ class Stack:
 
 
 @dataclass(frozen=True)
+class HcrImages:
+    """The ex-vivo HCR images sharing one prefix in a <datatype> folder,
+    reviewed together with a single verdict (ADR 0015)."""
+
+    subject: str
+    session: str
+    datatype: str
+    name: str
+    path: Path
+
+    @property
+    def key(self) -> ImageKey:
+        return ImageKey(self.subject, self.session, self.datatype, self.name)
+
+    @property
+    def prefix(self) -> str:
+        return self.name.removesuffix(HCR_SUFFIX)
+
+    def entries(self) -> list[Path]:
+        """Everything in the folder that belongs to these images: the files
+        and folders named <prefix>_data-hcr..., sorted, and the QC record if
+        there is one."""
+        entries = []
+        for p in sorted(self.path.iterdir()):
+            if p.name.startswith("."):
+                continue
+            if (m := _HCR_ENTRY.fullmatch(p.name)) and m["prefix"] == self.prefix:
+                entries.append(p)
+        if self.qc_path().is_file():
+            entries.append(self.qc_path())
+        return entries
+
+    def images(self) -> list[Path]:
+        """Every image file, including those in folders of originals."""
+        images = []
+        for entry in self.entries():
+            if entry == self.qc_path():
+                continue
+            if entry.is_dir():
+                images += [
+                    f
+                    for f in sorted(entry.rglob("*"))
+                    if f.is_file() and not f.name.startswith(".")
+                ]
+            else:
+                images.append(entry)
+        return images
+
+    def qc_path(self) -> Path:
+        """Where the one QC record for these images is, or will be, kept.
+        A z-stack with the same prefix would use the same file, so HCR
+        needs its own session or its own prefix."""
+        return self.path / (self.prefix + _QC)
+
+
+@dataclass(frozen=True)
 class FileSummary:
     """A file, or a whole subfolder counted as one entry, that the app
     lists but never opens."""
@@ -160,14 +220,15 @@ class FileSummary:
 
 @dataclass(frozen=True)
 class DataFolder:
-    """One rawdata/<subject>/<session>/<datatype>/ folder and the
-    z-stacks in it."""
+    """One rawdata/<subject>/<session>/<datatype>/ folder, with the
+    z-stacks and HCR images in it."""
 
     subject: str
     session: str
     datatype: str
     path: Path
     stacks: tuple[Stack, ...]
+    hcr: tuple[HcrImages, ...]
 
     def unprocessed(self) -> list[str]:
         """Prefixes of acquisitions with no z-stack yet: a
@@ -182,12 +243,13 @@ class DataFolder:
         return sorted(acquired - processed)
 
     def other_files(self) -> list[FileSummary]:
-        """Everything here that isn't a z-stack's own file, sorted by name.
+        """Everything here that isn't part of a z-stack or a set of HCR
+        images, sorted by name.
         Only names and sizes are read, never contents (ADR 0014). This
         looks up every file's size, including those in subfolders, which
         is fine for the tens of files expected here but would be slow over
         a network for a folder of thousands."""
-        own = {p for s in self.stacks for p in s.entries()}
+        own = {p for item in (*self.stacks, *self.hcr) for p in item.entries()}
         entries = []
         for p in sorted(self.path.iterdir()):
             if p in own or p.name.startswith("."):
@@ -236,7 +298,27 @@ def _stacks_in(folder: Path, subject: str, session: str) -> tuple[Stack, ...]:
             subject=subject,
             session=session,
             datatype=folder.name,
-            name=prefix + _STACK_SUFFIX,
+            name=prefix + STACK_SUFFIX,
+            path=folder,
+        )
+        for prefix in sorted(prefixes)
+    )
+
+
+def _hcr_in(folder: Path, subject: str, session: str) -> tuple[HcrImages, ...]:
+    """The sets of HCR images in one <datatype> folder, one per prefix."""
+    prefixes = set()
+    for p in folder.iterdir():
+        if p.name.startswith("."):
+            continue
+        if m := _HCR_ENTRY.fullmatch(p.name):
+            prefixes.add(m["prefix"])
+    return tuple(
+        HcrImages(
+            subject=subject,
+            session=session,
+            datatype=folder.name,
+            name=prefix + HCR_SUFFIX,
             path=folder,
         )
         for prefix in sorted(prefixes)
@@ -260,6 +342,7 @@ def list_subjects(root: Path) -> list[Subject]:
                         datatype=folder.name,
                         path=folder,
                         stacks=_stacks_in(folder, subject.name, session.name),
+                        hcr=_hcr_in(folder, subject.name, session.name),
                     )
                 )
         subjects.append(Subject(name=subject.name, path=subject, folders=tuple(folders)))
@@ -283,3 +366,10 @@ def find_stack(root: Path, key: ImageKey) -> Stack | None:
     match a key it was never discovered under. The O(n) scan this implies
     is fine at the expected scale of dozens of stacks per experiment root."""
     return next((s for s in list_stacks(root) if s.key == key), None)
+
+
+def find_hcr(root: Path, key: ImageKey) -> HcrImages | None:
+    """Look up one set of HCR images by key, matched against the listing
+    for the same reason as find_stack."""
+    found = (h for s in list_subjects(root) for f in s.folders for h in f.hcr)
+    return next((h for h in found if h.key == key), None)
