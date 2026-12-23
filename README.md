@@ -53,6 +53,8 @@ cp experiments.example.json experiments.json  # then edit it
 uv run fn-browser
 ```
 
+Run the tests with `uv run pytest`.
+
 ### Network access
 
 The app has no authentication and makes no attempt to verify where a

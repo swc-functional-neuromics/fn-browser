@@ -20,8 +20,12 @@ dependencies = [
 [project.scripts]
 fn-browser = "fn_browser.__main__:main"
 
-[project.optional-dependencies]
+[dependency-groups]
 dev = ["pytest"]
+
+[tool.pytest.ini_options]
+# Lets the tests import tests.conftest when run as plain `pytest`.
+pythonpath = ["."]
 
 [tool.setuptools.packages.find]
 include = ["fn_browser*"]
