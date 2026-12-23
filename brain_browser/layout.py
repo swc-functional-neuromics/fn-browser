@@ -357,6 +357,15 @@ def list_stacks(root: Path) -> list[Stack]:
     return sorted(stacks, key=lambda s: s.key)
 
 
+def list_hcr(root: Path) -> list[HcrImages]:
+    """Every set of HCR images under rawdata/, sorted by key."""
+    found = []
+    for subject in list_subjects(root):
+        for folder in subject.folders:
+            found += folder.hcr
+    return sorted(found, key=lambda h: h.key)
+
+
 def find_stack(root: Path, key: ImageKey) -> Stack | None:
     """Look up one stack by key, rather than building
     root/"rawdata"/subject/session/datatype directly. The key's parts come
@@ -371,5 +380,4 @@ def find_stack(root: Path, key: ImageKey) -> Stack | None:
 def find_hcr(root: Path, key: ImageKey) -> HcrImages | None:
     """Look up one set of HCR images by key, matched against the listing
     for the same reason as find_stack."""
-    found = (h for s in list_subjects(root) for f in s.folders for h in f.hcr)
-    return next((h for h in found if h.key == key), None)
+    return next((h for h in list_hcr(root) if h.key == key), None)

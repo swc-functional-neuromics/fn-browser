@@ -22,7 +22,7 @@ GREEN_JSON = channel_file("green", ".json")
 
 
 def _nav_hrefs(html: str) -> list[str]:
-    nav = re.search(r'<nav class="prev-next">(.*?)</nav>', html, re.S).group(1)
+    nav = re.search(r'<div class="prev-next">(.*?)</div>', html, re.S).group(1)
     return re.findall(r'href="([^"]+)"', nav)
 
 
@@ -50,9 +50,22 @@ def test_review_page_renders(client):
 def test_review_page_header(client):
     html = client.get(REVIEW_URL).get_data(as_text=True)
 
-    assert "<h1>sub-001_id-A &middot; ses-001 &middot; In-vivo z-stack</h1>" in html
+    assert "<h1>ses-001 &middot; In-vivo z-stack</h1>" in html
     # A folder that exists, unlike one named after the stack.
     assert ">rawdata/sub-001_id-A/ses-001/anat/<" in html
+
+
+def test_review_page_breadcrumbs(client):
+    html = client.get(REVIEW_URL).get_data(as_text=True)
+    crumbs = html.split('<nav class="breadcrumbs"')[1].split("</nav>")[0]
+
+    links = re.findall(r'<a href="([^"]+)">([^<]+)</a>', crumbs)
+    assert links == [
+        ("/", "brain-browser"),
+        ("/e/exp/", "exp"),
+        ("/e/exp/?open=sub-001_id-A#open-subject", "sub-001_id-A"),
+    ]
+    assert 'id="open-subject"' in client.get(links[2][0]).get_data(as_text=True)
 
 
 def test_prev_next_links(client):
@@ -61,6 +74,18 @@ def test_prev_next_links(client):
 
     second_hrefs = _nav_hrefs(client.get(NEXT_REVIEW_URL).get_data(as_text=True))
     assert second_hrefs == [REVIEW_URL]  # last stack: no next
+
+
+def test_prev_next_name_where_they_lead(client):
+    html = client.get(REVIEW_URL).get_data(as_text=True)
+
+    assert "sub-002_id-B &rsaquo;</a>" in html
+    # Missing links leave a "-", so the layout is the same on every page.
+    assert '<span class="none">&lsaquo; -</span>' in html
+    related = html.split('<div class="related">')[1].split("</div>")[0]
+    assert '<span class="none">-</span>' in related and "<a " not in related
+    last = client.get(NEXT_REVIEW_URL).get_data(as_text=True)
+    assert '<span class="none">- &rsaquo;</span>' in last
 
 
 def test_slice_png_ok(client):
@@ -440,3 +465,5 @@ def test_two_runs_in_one_session_are_reviewed_separately(tmp_path):
     run_02 = client.get(url.format("run-02")).get_data(as_text=True)
     assert '<span class="badge badge-unreviewed">unreviewed</span>' in run_02
     assert "In-vivo z-stack (run-02)</h1>" in run_02
+    # The subject is the same, so the link names the run instead.
+    assert "&lsaquo; ses-001 (run-01)</a>" in run_02

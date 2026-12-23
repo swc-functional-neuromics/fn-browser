@@ -1,12 +1,9 @@
 {% extends "base.html" %}
-{% from "_macros.html" import ZSTACK, review_header %}
+{% from "_macros.html" import HCR, ZSTACK, review_breadcrumbs, review_header, review_nav %}
+{% block breadcrumbs %}{{ review_breadcrumbs(nav) }}{% endblock %}
 {% block content %}
-  <nav class="prev-next">
-    {% if prev_url %}<a href="{{ prev_url }}">&laquo; prev</a>{% endif %}
-    {% if next_url %}<a href="{{ next_url }}">next &raquo;</a>{% endif %}
-  </nav>
-
   {{ review_header(stack, ZSTACK, run_label, status, open_folder_url) }}
+  {{ review_nav(nav, ZSTACK, HCR) }}
 
   {% if run_failed %}
     <p class="warning run-failed">

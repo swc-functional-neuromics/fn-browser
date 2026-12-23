@@ -1,9 +1,12 @@
 {% extends "base.html" %}
-{% from "_macros.html" import HCR, ZSTACK, badge, folder_button %}
+{% from "_macros.html" import APP_NAME, HCR, ZSTACK, badge, breadcrumbs, folder_button %}
 {% macro plural(num, noun) %}{{ num }} {{ noun }}{{ "" if num == 1 else "s" }}{% endmacro %}
 {% macro stack_badges(row) %}{{ badge(row.status) }}{% if row.latest_run_failed %} {{ badge("latest run failed") }}{% endif %}{% endmacro %}
+{# Shows one experiment when `experiment` is set, otherwise all of them. #}
+{% block breadcrumbs %}{% if experiment %}{{ breadcrumbs([("/", APP_NAME)]) }}{% endif %}{% endblock %}
 {% block content %}
-  <p class="summary">{{ plural(subjects|length, "subject") }}</p>
+  <h1>{{ experiment or APP_NAME }}</h1>
+  {% if experiment %}<p class="summary">{{ plural(experiments[0].subjects|length, "subject") }}</p>{% endif %}
 
   <div class="subjects">
     <div class="subject-columns subject-header">
@@ -11,103 +14,114 @@
       <span>{{ ZSTACK }}</span>
       <span>{{ HCR }}</span>
     </div>
-    {% for subject in subjects %}
-      <details class="subject">
-        <summary class="subject-columns">
-          <span>
-            <span class="subject-name">{{ subject.name }}</span>
-            {{ folder_button(subject.open_folder_url) }}
-          </span>
-          <span>
-            {% for folder in subject.folders if folder.stacks or folder.unprocessed %}
-              <span class="session-status">
-                {{ folder.session }}
-                {% for row in folder.stacks %}
-                  <a href="{{ row.url }}" title="Review {{ row.stack.name }}">{{ stack_badges(row) }}</a>
-                {% endfor %}
-                {% for prefix in folder.unprocessed %}
-                  <span title="{{ prefix }}">{{ badge("not processed") }}</span>
-                {% endfor %}
-              </span>
-            {% else %}
-              <span class="none">none</span>
-            {% endfor %}
-          </span>
-          <span>
-            {% for folder in subject.folders if folder.hcr %}
-              <span class="session-status">
-                {{ folder.session }}
-                {% for row in folder.hcr %}
-                  <a href="{{ row.url }}" title="Review {{ row.images.name }}">{{ badge(row.status) }}</a>
-                {% endfor %}
-              </span>
-            {% else %}
-              <span class="none">none</span>
-            {% endfor %}
-          </span>
-        </summary>
+    {% for group in experiments %}
+      {% if not experiment %}
+        <h2 class="experiment">
+          {% if group.available %}
+            <a href="/e/{{ group.name }}/">{{ group.name }}</a> ({{ plural(group.subjects|length, "subject") }})
+          {% else %}
+            <span class="none">{{ group.name }} (unavailable)</span>
+          {% endif %}
+        </h2>
+      {% endif %}
+      {% for subject in group.subjects %}
+        <details class="subject"{% if open_subject == subject.name %} id="open-subject" open{% endif %}>
+          <summary class="subject-columns">
+            <span>
+              <span class="subject-name">{{ subject.name }}</span>
+              {{ folder_button(subject.open_folder_url) }}
+            </span>
+            <span>
+              {% for folder in subject.folders if folder.stacks or folder.unprocessed %}
+                <span class="session-status">
+                  {{ folder.session }}
+                  {% for row in folder.stacks %}
+                    <a href="{{ row.url }}" title="Review {{ row.stack.name }}">{{ stack_badges(row) }}</a>
+                  {% endfor %}
+                  {% for prefix in folder.unprocessed %}
+                    <span title="{{ prefix }}">{{ badge("not processed") }}</span>
+                  {% endfor %}
+                </span>
+              {% else %}
+                <span class="none">none</span>
+              {% endfor %}
+            </span>
+            <span>
+              {% for folder in subject.folders if folder.hcr %}
+                <span class="session-status">
+                  {{ folder.session }}
+                  {% for row in folder.hcr %}
+                    <a href="{{ row.url }}" title="Review {{ row.images.name }}">{{ badge(row.status) }}</a>
+                  {% endfor %}
+                </span>
+              {% else %}
+                <span class="none">none</span>
+              {% endfor %}
+            </span>
+          </summary>
 
-        <div class="subject-details">
-          {% for session, folders in subject.folders|groupby("session") %}
-            <section class="session">
-              <h2>
-                {{ session }}
-                {% if folders|selectattr("stacks")|list or folders|selectattr("unprocessed")|list %}&middot; {{ ZSTACK }}{% endif %}
-                {% if folders|selectattr("hcr")|list %}&middot; {{ HCR }}{% endif %}
-              </h2>
-              {% for folder in folders %}
-                {% for row in folder.stacks %}
-                  <div class="stack">
-                    {% if row.thumb_url %}
-                      {# lazy: a closed subject's thumbnails aren't fetched until
-                         it's opened, as each one means reading through a stack. #}
-                      <img src="{{ row.thumb_url }}" loading="lazy" width="96" height="96"
-                           alt="{{ row.stack.name }} thumbnail"
-                           onerror="this.outerHTML='preview unavailable'">
-                    {% endif %}
-                    <div>
-                      <a href="{{ row.url }}">{{ row.stack.name }}</a> {{ stack_badges(row) }}
-                      {% if row.commit %}
-                        <div class="commit">Commit: {{ row.commit.hash[:7] }}{% if row.commit.uncommitted_changes %} + uncommitted{% endif %}</div>
+          <div class="subject-details">
+            {% for session, folders in subject.folders|groupby("session") %}
+              <section class="session">
+                <h2>
+                  {{ session }}
+                  {% if folders|selectattr("stacks")|list or folders|selectattr("unprocessed")|list %}&middot; {{ ZSTACK }}{% endif %}
+                  {% if folders|selectattr("hcr")|list %}&middot; {{ HCR }}{% endif %}
+                </h2>
+                {% for folder in folders %}
+                  {% for row in folder.stacks %}
+                    <div class="stack">
+                      {% if row.thumb_url %}
+                        {# lazy: a closed subject's thumbnails aren't fetched until
+                           it's opened, as each one means reading through a stack. #}
+                        <img src="{{ row.thumb_url }}" loading="lazy" width="96" height="96"
+                             alt="{{ row.stack.name }} thumbnail"
+                             onerror="this.outerHTML='preview unavailable'">
                       {% endif %}
+                      <div>
+                        <a href="{{ row.url }}">{{ row.stack.name }}</a> {{ stack_badges(row) }}
+                        {% if row.commit %}
+                          <div class="commit">Commit: {{ row.commit.hash[:7] }}{% if row.commit.uncommitted_changes %} + uncommitted{% endif %}</div>
+                        {% endif %}
+                        {% if row.notes %}<div class="notes">{{ row.notes }}</div>{% endif %}
+                      </div>
+                    </div>
+                  {% endfor %}
+                  {% for prefix in folder.unprocessed %}
+                    <p>{{ prefix }}: acquired, but no z-stack yet {{ badge("not processed") }}</p>
+                  {% endfor %}
+                  {% for row in folder.hcr %}
+                    <div class="hcr">
+                      <a href="{{ row.url }}">{{ row.images.name }}</a> {{ badge(row.status) }}
+                      <div>{{ plural(row.n_files, "file") }}, {{ row.size|file_size }}</div>
                       {% if row.notes %}<div class="notes">{{ row.notes }}</div>{% endif %}
                     </div>
-                  </div>
+                  {% endfor %}
+                  {% if folder.others %}
+                    <details class="other-files">
+                      <summary>
+                        {{ folder.datatype }}: {{ plural(folder.others|sum(attribute="n_files"), "other file" if folder.stacks or folder.hcr else "file") }},
+                        {{ folder.others|sum(attribute="size")|file_size }}
+                      </summary>
+                      <table>
+                        {% for f in folder.others %}
+                          <tr>
+                            <td>{{ f.name }}</td>
+                            <td>{% if f.name.endswith("/") %}{{ plural(f.n_files, "file") }}{% endif %}</td>
+                            <td>{{ f.size|file_size }}</td>
+                          </tr>
+                        {% endfor %}
+                      </table>
+                    </details>
+                  {% endif %}
                 {% endfor %}
-                {% for prefix in folder.unprocessed %}
-                  <p>{{ prefix }}: acquired, but no z-stack yet {{ badge("not processed") }}</p>
-                {% endfor %}
-                {% for row in folder.hcr %}
-                  <div class="hcr">
-                    <a href="{{ row.url }}">{{ row.images.name }}</a> {{ badge(row.status) }}
-                    <div>{{ plural(row.n_files, "file") }}, {{ row.size|file_size }}</div>
-                    {% if row.notes %}<div class="notes">{{ row.notes }}</div>{% endif %}
-                  </div>
-                {% endfor %}
-                {% if folder.others %}
-                  <details class="other-files">
-                    <summary>
-                      {{ folder.datatype }}: {{ plural(folder.others|sum(attribute="n_files"), "other file" if folder.stacks or folder.hcr else "file") }},
-                      {{ folder.others|sum(attribute="size")|file_size }}
-                    </summary>
-                    <table>
-                      {% for f in folder.others %}
-                        <tr>
-                          <td>{{ f.name }}</td>
-                          <td>{% if f.name.endswith("/") %}{{ plural(f.n_files, "file") }}{% endif %}</td>
-                          <td>{{ f.size|file_size }}</td>
-                        </tr>
-                      {% endfor %}
-                    </table>
-                  </details>
-                {% endif %}
-              {% endfor %}
-            </section>
-          {% else %}
-            <p>No data yet.</p>
-          {% endfor %}
-        </div>
-      </details>
+              </section>
+            {% else %}
+              <p>No data yet.</p>
+            {% endfor %}
+          </div>
+        </details>
+      {% endfor %}
     {% endfor %}
   </div>
 {% endblock %}

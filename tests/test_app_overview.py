@@ -16,52 +16,44 @@ from tests.conftest import (
 )
 
 
-def test_root_redirects_to_first_available(tmp_path):
-    # "gone" listed first but unavailable, "exp" second but available -
-    # distinguishes "first available" from just "first listed".
+def test_home_page_groups_subjects_by_experiment(tmp_path, experiment_root):
+    second = tmp_path / "second-root"
+    (second / "rawdata/sub-009").mkdir(parents=True)
     config_path = tmp_path / "experiments.json"
+    paths = {"exp": experiment_root, "gone": tmp_path / "missing", "second": second}
     config_path.write_text(
-        json.dumps(
-            {
-                "experiments": [
-                    {"name": "gone", "path": str(tmp_path / "missing")},
-                    {"name": "exp", "path": str(tmp_path / "exp-root")},
-                ]
-            }
-        )
-    )
-    (tmp_path / "exp-root").mkdir()
-    client = create_app(config_path).test_client()
-
-    response = client.get("/")
-
-    assert response.status_code == 302
-    assert response.headers["Location"].endswith("/e/exp/")
-
-
-def test_root_with_no_available_experiments_renders_switcher_only(tmp_path):
-    config_path = tmp_path / "experiments.json"
-    config_path.write_text(
-        json.dumps(
-            {"experiments": [{"name": "gone", "path": str(tmp_path / "missing")}]}
-        )
+        json.dumps({"experiments": [{"name": n, "path": str(p)} for n, p in paths.items()]})
     )
     client = create_app(config_path).test_client()
 
     response = client.get("/")
 
     assert response.status_code == 200
-    html = response.get_data(as_text=True)
-    assert "gone" in html
-    assert "unavailable" in html
+    assert "<h1>brain-browser</h1>" in response.get_data(as_text=True)
+    exp, gone, second = response.get_data(as_text=True).split('<h2 class="experiment">')[1:]
+    assert '<a href="/e/exp/">exp</a> (4 subjects)' in exp
+    assert "sub-001_id-A" in exp and "sub-009" not in exp
+    assert "gone (unavailable)" in gone and "<a " not in gone
+    assert '<a href="/e/second/">second</a> (1 subject)' in second
+    assert "sub-009" in second
 
 
-def test_switcher_marks_unavailable(client):
-    response = client.get("/e/exp/")
+def test_experiment_page_shows_only_that_experiment(client):
+    html = client.get("/e/exp/").get_data(as_text=True)
 
-    html = response.get_data(as_text=True)
-    assert "gone" in html
-    assert "unavailable" in html
+    assert "<h1>exp</h1>" in html
+    assert "gone" not in html
+    assert '<a href="/">brain-browser</a>' in html
+
+
+def test_experiment_page_can_open_one_subject(client):
+    assert 'id="open-subject"' not in client.get("/e/exp/").get_data(as_text=True)
+
+    html = client.get("/e/exp/?open=sub-002_id-B").get_data(as_text=True)
+
+    row = html.split('<details class="subject" id="open-subject" open>')
+    assert len(row) == 2
+    assert '<span class="subject-name">sub-002_id-B</span>' in row[1].split("</summary>")[0]
 
 
 def test_unavailable_experiment_404(client):
