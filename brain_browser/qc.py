@@ -1,7 +1,6 @@
 import json
 import os
-import stat
-import tempfile
+import uuid
 from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime, timezone
 from enum import StrEnum
@@ -127,12 +126,10 @@ def write_qc(path: Path, verdict: str, notes: str) -> QCRecord:
     rather than left blocking saves forever - there's nothing to
     preserve from a file that can't be read. Writes to a temp file in
     the same folder, then `os.replace`, so a write interrupted partway
-    through never corrupts the original. Also preserves the existing
-    file's permissions (see below) rather than narrowing them on every
-    save. Normalizes `\\r\\n` in `notes` to `\\n` - a browser on
-    Windows submits textarea content with `\\r\\n` line endings, and
-    notes shouldn't end up with different line endings depending on
-    who last saved them."""
+    through never corrupts the original. Normalizes `\\r\\n` in `notes`
+    to `\\n` - a browser on Windows submits textarea content with
+    `\\r\\n` line endings, and notes shouldn't end up with different
+    line endings depending on who last saved them."""
     if verdict not in VERDICTS:
         raise ValueError(f"unknown verdict: {verdict!r} (must be one of {VERDICTS})")
 
@@ -158,26 +155,36 @@ def write_qc(path: Path, verdict: str, notes: str) -> QCRecord:
     data = asdict(record)
     data.update(data.pop("extra"))
 
+    # Permissions are deliberately left to the umask or the file server,
+    # as for any other new file in the folder. Reviewers may save to the
+    # same shared storage through different network mounts, where setting
+    # or checking permissions from here proved unreliable. We tried:
+    #
+    # - `tempfile.NamedTemporaryFile`, then chmod. Its files are created
+    #   private (0600), so they need the chmod for others to read them.
+    #   Through a macOS mount, chmod raised no error but had no apparent
+    #   effect: the server gave the file its own choice of permissions.
+    #   Through a Linux mount, chmod raised "Operation not supported", so
+    #   every save failed.
+    # - Ignoring a failed chmod, but refusing to save if stat() said others
+    #   couldn't read the file. Mounts can show made-up permissions (e.g.
+    #   0700 for a file that is really 0664), so this refused good saves.
+    #
+    # `NamedTemporaryFile` without the chmod isn't safe either: where
+    # permissions are real (a local disk, or storage mounted directly),
+    # each record would stay private to whoever saved it. So we open the
+    # file normally, under a unique name in the same folder so that
+    # os.replace can swap it in.
+    #
+    # The cost is that a reviewer whose umask is 077 may save records that
+    # others can't read. We can't reliably detect that from here.
+    tmp = path.with_name(f"{uuid.uuid4().hex}.tmp")
     try:
-        mode = stat.S_IMODE(path.stat().st_mode)
-    except FileNotFoundError:
-        mode = 0o644  # rw for us, r for everyone else - matches ADR 0006
-
-    tmp = tempfile.NamedTemporaryFile(
-        mode="w", dir=path.parent, suffix=".tmp", delete=False, encoding="utf-8"
-    )
-    try:
-        json.dump(data, tmp, indent=2)
-        tmp.close()
-        # NamedTemporaryFile always creates its file at 0600, regardless
-        # of the mode computed above - collaborators/other tools reading
-        # the record directly off shared storage (ADR 0006) would otherwise
-        # silently lose read access on the very first save.
-        os.chmod(tmp.name, mode)
-        os.replace(tmp.name, path)
+        with tmp.open("x", encoding="utf-8") as f:
+            json.dump(data, f, indent=2)
+        os.replace(tmp, path)
     finally:
-        if os.path.exists(tmp.name):
-            os.unlink(tmp.name)
+        tmp.unlink(missing_ok=True)
 
     return record
 

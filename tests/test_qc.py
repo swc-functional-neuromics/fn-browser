@@ -157,21 +157,22 @@ def test_write_qc_output_format(tmp_path):
     assert list(data.keys())[:3] == ["verdict", "notes", "updated"]
 
 
-def test_write_preserves_existing_file_permissions(tmp_path):
-    path = _qc_file(tmp_path)
-    path.write_text("{}")
-    os.chmod(path, 0o664)
+@pytest.mark.parametrize("umask, mode", [(0o022, 0o644), (0o002, 0o664)])
+def test_write_leaves_permissions_to_the_umask(tmp_path, monkeypatch, umask, mode):
+    def refuse(*args, **kwargs):
+        raise OSError("Operation not supported")
 
-    write_qc(_qc_file(tmp_path), "good", "")
+    # As on network mounts that don't support it.
+    monkeypatch.setattr("os.chmod", refuse)
+    old_umask = os.umask(umask)
+    try:
+        write_qc(_qc_file(tmp_path), "good", "first")
+        write_qc(_qc_file(tmp_path), "bad", "second")
+    finally:
+        os.umask(old_umask)
 
-    assert path.stat().st_mode & 0o777 == 0o664
-
-
-def test_write_new_file_is_group_and_other_readable(tmp_path):
-    write_qc(_qc_file(tmp_path), "good", "")
-
-    mode = _qc_file(tmp_path).stat().st_mode & 0o777
-    assert mode == 0o644  # not NamedTemporaryFile's much more restrictive 0600
+    assert read_qc(_qc_file(tmp_path)).verdict == "bad"
+    assert _qc_file(tmp_path).stat().st_mode & 0o777 == mode
 
 
 def test_status(experiment_root):
