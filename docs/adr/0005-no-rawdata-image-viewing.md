@@ -4,6 +4,8 @@
 
 Accepted — 2026-10-23
 
+Superseded by [0014](0014-read-z-stacks-from-rawdata-never-acquisition-files.md) — 2026-12-21
+
 ## Context
 
 brain-browser's job is to help a reviewer QC *derivative* outputs (z-stacks

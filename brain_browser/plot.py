@@ -1,5 +1,5 @@
 """The review page's registration plot: one SVG, drawn server-side from
-a derivative's slices.csv, for judging whether registration was sound.
+a stack's slice table, for judging whether registration was sound.
 
 Three strips are stacked vertically, sharing one x-axis (slice number,
 first to last):
@@ -174,7 +174,7 @@ def _frames_strip(table: SliceTable, top: int, frames_per_slice: int | None) -> 
 
 def registration_plot(table: SliceTable, frames_per_slice: int | None) -> str:
     """The whole plot as one <svg> element, ready to drop into the page.
-    frames_per_slice comes from the derivative's JSON, if it has one."""
+    frames_per_slice comes from the stack's JSON, if it has one."""
     n = len(table.shift_x)
     drift_top, step_top, frames_top = (_GAP + i * (_STRIP_HEIGHT + _GAP) for i in range(3))
     bottom = frames_top + _STRIP_HEIGHT

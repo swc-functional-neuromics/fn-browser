@@ -93,14 +93,14 @@ instead (e.g. `example-experiment`, `/path/to/experiment-root`).
   (rather than mark it superseded) if the "decision" it recorded wasn't
   a deliberate one to begin with.
 - **Route → template data as dataclasses, not ad-hoc dicts** —
-  consistent with `Derivative`/`QCRecord`/`StackInfo`. Where some
+  consistent with `Stack`/`QCRecord`/`StackInfo`. Where some
   fields are read by `review.js` via `data-*` attributes and others
   are server-rendered only (e.g. `ChannelInfo`/`ChannelDataset` in
   `app.py`), nest the JS-facing ones under a field literally named
   `dataset` — same name as the DOM's own `.dataset`, so which fields
   cross that boundary is visible from the dataclass definition alone.
 - **Group routes that share a URL prefix under a Flask `Blueprint`**
-  (e.g. `derivative_bp` in `app.py`) rather than repeating the prefix
+  (e.g. `stack_bp` in `app.py`) rather than repeating the prefix
   on each `@app.route(...)`. Every route must be added to the
   blueprint *before* `register_blueprint` runs — Flask raises an
   `AssertionError` on a route added after, not just a style

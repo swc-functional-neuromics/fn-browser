@@ -242,7 +242,7 @@
   // click-to-jump
   // ---------------------------------------------------------------
 
-  // Absent when the derivative has no slice table. Its data-*
+  // Absent when the stack has no slice table. Its data-*
   // attributes give the slice <-> x mapping in the SVG's own viewBox
   // units.
   const plot = document.querySelector(".registration-plot");

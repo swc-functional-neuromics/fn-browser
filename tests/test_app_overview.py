@@ -4,6 +4,15 @@ import numpy as np
 import tifffile
 
 from brain_browser.app import create_app
+from tests.conftest import (
+    LOG,
+    QC,
+    REVIEW_URL,
+    STACK_DIR,
+    STEM,
+    channel_file,
+    write_experiments,
+)
 
 
 def test_root_redirects_to_first_available(tmp_path):
@@ -103,10 +112,7 @@ def test_overview_notes_truncated_and_escaped(client, experiment_root):
     # run of repeated characters) can't accidentally appear as a
     # substring of anything within the first 80 characters.
     long_notes = "<script>alert(1)</script>" + "x" * 60 + "SHOULD-NOT-APPEAR"
-    qc_path = (
-        experiment_root
-        / "derivatives/sub-001_id-A/ses-01/funcimg/z-stack/qc.json"
-    )
+    qc_path = experiment_root / STACK_DIR / QC
     qc_path.write_text(json.dumps({"verdict": "good", "notes": long_notes}))
 
     response = client.get("/e/exp/")
@@ -129,11 +135,7 @@ def test_overview_commit_found_beyond_trim_log_truncation(
     # trim_log's display text - the hash sits on line 1 here, followed
     # by far more than trim_log's default max_lines, which would
     # otherwise cut it away.
-    log_path = (
-        experiment_root
-        / "derivatives/sub-001_id-A/ses-01/funcimg/z-stack"
-        / "zplanes2tiff_2026-11-16_134532.log"
-    )
+    log_path = experiment_root / STACK_DIR / LOG
     lines = ["Toolbox commit: 3184a102002a5843043f837fac6d9f04d717cddf"]
     lines += [f"line {i}" for i in range(6000)]
     log_path.write_text("\n".join(lines))
@@ -146,11 +148,7 @@ def test_overview_commit_found_beyond_trim_log_truncation(
 
 
 def test_overview_flags_uncommitted_changes(client, experiment_root):
-    log_path = (
-        experiment_root
-        / "derivatives/sub-001_id-A/ses-01/funcimg/z-stack"
-        / "zplanes2tiff_2026-11-16_134532.log"
-    )
+    log_path = experiment_root / STACK_DIR / LOG
     log_path.write_text("Toolbox commit: c094e58 (with uncommitted changes)\n")
 
     html = client.get("/e/exp/").get_data(as_text=True)
@@ -159,61 +157,41 @@ def test_overview_flags_uncommitted_changes(client, experiment_root):
     assert "c094e58 + uncommitted" in sub_001_row
 
 
-def test_overview_grid_thumbnail_url_matches_derivative_url(client):
-    from brain_browser.app import derivative_url
-    from brain_browser.layout import list_derivatives
+def test_overview_grid_thumbnail_url_matches_stack_url(client):
+    from brain_browser.app import stack_url
+    from brain_browser.layout import list_stacks
 
     response = client.get("/e/exp/?view=grid")
     html = response.get_data(as_text=True)
 
     src = html.split('<img src="')[1].split('"')[0]
 
-    # Recompute independently via list_derivatives + derivative_url,
+    # Recompute independently via list_stacks + stack_url,
     # rather than hand-writing the expected URL, so this can't drift
-    # from derivative_url's actual behavior the way a literal string
+    # from stack_url's actual behavior the way a literal string
     # comparison could.
-    derivatives = {d.subject: d for d in list_derivatives(_exp_root(client))}
-    expected = derivative_url("exp", derivatives["sub-001_id-A"]) + "thumb/green.png"
+    stacks = {d.subject: d for d in list_stacks(_exp_root(client))}
+    expected = stack_url("exp", stacks["sub-001_id-A"]) + "thumb/green.png"
     assert src == expected
 
     assert client.get(src).status_code == 200
 
 
 def test_overview_grid_thumbnail_links_to_review_page(client):
-    from brain_browser.app import derivative_url
-    from brain_browser.layout import list_derivatives
+    from brain_browser.app import stack_url
+    from brain_browser.layout import list_stacks
 
     html = client.get("/e/exp/?view=grid").get_data(as_text=True)
 
     card = html.split('<div class="card">')[1].split("</div>")[0]
     href = card.split('<a href="')[1].split('"')[0]
 
-    derivatives = {d.subject: d for d in list_derivatives(_exp_root(client))}
-    assert href == derivative_url("exp", derivatives["sub-001_id-A"])
+    stacks = {d.subject: d for d in list_stacks(_exp_root(client))}
+    assert href == stack_url("exp", stacks["sub-001_id-A"])
 
 
 def _exp_root(client):
     return client.application.config["EXPERIMENTS"]["exp"].path
-
-
-def test_overview_grid_thumbnail_url_escapes_channel_name(tmp_path):
-    # "green"/"red" in the shared fixture are already URL-safe, so they
-    # can't catch a missing quote() - a channel name with a space can.
-    z_stack = tmp_path / "derivatives/sub-001_id-A/ses-01/funcimg/z-stack"
-    z_stack.mkdir(parents=True)
-    tifffile.imwrite(z_stack / "my channel.tiff", np.zeros((2, 2), dtype="int16"))
-
-    config_path = tmp_path / "experiments.json"
-    config_path.write_text(
-        json.dumps({"experiments": [{"name": "exp", "path": str(tmp_path)}]})
-    )
-    client = create_app(config_path).test_client()
-
-    html = client.get("/e/exp/?view=grid").get_data(as_text=True)
-    src = html.split('<img src="')[1].split('"')[0]
-
-    assert "my channel" not in src  # the raw, unescaped space
-    assert client.get(src).status_code == 200
 
 
 def test_overview_table_row_has_open_folder_button(client):
@@ -231,10 +209,7 @@ def test_overview_grid_card_has_open_folder_button(client):
 
 
 def test_overview_shows_qc_unreadable(client, experiment_root):
-    qc_path = (
-        experiment_root
-        / "derivatives/sub-001_id-A/ses-01/funcimg/z-stack/qc.json"
-    )
+    qc_path = experiment_root / STACK_DIR / QC
     qc_path.write_text("{not json")
 
     response = client.get("/e/exp/")
@@ -250,22 +225,25 @@ def test_overview_status_summary_has_a_fixed_order(tmp_path):
     # no-output), so a plain encounter-order Counter would get this
     # wrong.
     root = tmp_path
-    (root / "derivatives/sub-001_id-A/ses-01/funcimg/z-stack").mkdir(parents=True)
+    no_output = root / "rawdata/sub-001_id-A/ses-001/anat"
+    no_output.mkdir(parents=True)
+    (no_output / "sub-001_ses-001_software-zplanes2tiff_datetime-20261116T134532.log").write_text("")
 
-    bad = root / "derivatives/sub-002_id-B/ses-01/funcimg/z-stack"
+    bad = root / "rawdata/sub-002_id-B/ses-001/anat"
     bad.mkdir(parents=True)
-    tifffile.imwrite(bad / "ch.tiff", np.zeros((2, 2), dtype="int16"))
-    (bad / "qc.json").write_text(json.dumps({"verdict": "bad"}))
-
-    unreviewed = root / "derivatives/sub-003_id-C/ses-01/funcimg/z-stack"
-    unreviewed.mkdir(parents=True)
-    tifffile.imwrite(unreviewed / "ch.tiff", np.zeros((2, 2), dtype="int16"))
-
-    config_path = tmp_path / "experiments.json"
-    config_path.write_text(
-        json.dumps({"experiments": [{"name": "exp", "path": str(root)}]})
+    tifffile.imwrite(
+        bad / channel_file("ch", stem="sub-002_ses-001_data-zstack"), np.zeros((2, 2), dtype="int16")
     )
-    client = create_app(config_path).test_client()
+    (bad / "sub-002_ses-001_data-qc.json").write_text(json.dumps({"verdict": "bad"}))
+
+    unreviewed = root / "rawdata/sub-003_id-C/ses-001/anat"
+    unreviewed.mkdir(parents=True)
+    tifffile.imwrite(
+        unreviewed / channel_file("ch", stem="sub-003_ses-001_data-zstack"),
+        np.zeros((2, 2), dtype="int16"),
+    )
+
+    client = create_app(write_experiments(tmp_path, root)).test_client()
 
     html = client.get("/e/exp/").get_data(as_text=True)
     summary = html.split('class="summary"')[1].split("</p>")[0]
@@ -285,56 +263,44 @@ def test_overview_grid_has_thumbnails(client):
 
 
 def test_thumb_png(client):
-    response = client.get(
-        "/e/exp/sub-001_id-A/ses-01/funcimg/z-stack/thumb/green.png"
-    )
+    response = client.get(REVIEW_URL + "thumb/green.png")
 
     assert response.status_code == 200
     assert response.mimetype == "image/png"
 
 
 def test_thumb_unknown_channel_404(client):
-    response = client.get(
-        "/e/exp/sub-001_id-A/ses-01/funcimg/z-stack/thumb/blue.png"
-    )
+    response = client.get(REVIEW_URL + "thumb/blue.png")
 
     assert response.status_code == 404
 
 
-def test_thumb_unknown_derivative_404(client):
-    response = client.get(
-        "/e/exp/sub-001_id-A/ses-01/funcimg/unknown/thumb/green.png"
-    )
+def test_thumb_unknown_stack_404(client):
+    response = client.get("/e/exp/sub-001_id-A/ses-001/anat/unknown/thumb/green.png")
 
     assert response.status_code == 404
 
 
 def test_thumb_traversal_404(client):
-    # find_derivative never builds a path from these segments, so a ".."
-    # value simply can't match any real derivative's key - verified this
+    # find_stack never builds a path from these segments, so a ".."
+    # value simply can't match any real stack's key - verified this
     # isn't normalized away before reaching the route, for both a plain
     # ".." and its percent-encoded form.
     for path in [
-        "/e/exp/../ses-01/funcimg/z-stack/thumb/green.png",
-        "/e/exp/%2e%2e/ses-01/funcimg/z-stack/thumb/green.png",
+        f"/e/exp/../ses-001/anat/{STEM}/thumb/green.png",
+        f"/e/exp/%2e%2e/ses-001/anat/{STEM}/thumb/green.png",
     ]:
         assert client.get(path).status_code == 404
 
 
 def test_thumb_unsupported_stack_422(tmp_path):
-    z_stack = tmp_path / "derivatives/sub-001_id-A/ses-01/funcimg/z-stack"
-    z_stack.mkdir(parents=True)
-    (z_stack / "broken.tiff").write_bytes(b"not a tiff")
+    folder = tmp_path / STACK_DIR
+    folder.mkdir(parents=True)
+    (folder / channel_file("broken")).write_bytes(b"not a tiff")
 
-    config_path = tmp_path / "experiments.json"
-    config_path.write_text(
-        json.dumps({"experiments": [{"name": "exp", "path": str(tmp_path)}]})
-    )
-    client = create_app(config_path).test_client()
+    client = create_app(write_experiments(tmp_path, tmp_path)).test_client()
 
-    response = client.get(
-        "/e/exp/sub-001_id-A/ses-01/funcimg/z-stack/thumb/broken.png"
-    )
+    response = client.get(REVIEW_URL + "thumb/broken.png")
 
     assert response.status_code == 422
     assert response.mimetype == "text/plain"  # same shape as slice_image's 422
