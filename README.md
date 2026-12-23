@@ -37,11 +37,13 @@ Then, with [uv](https://docs.astral.sh/uv/) installed, run the app without
 installing it:
 
 ```
-uvx --from git+https://github.com/swc-functional-neuromics/fn-browser fn-browser --config /path/to/experiments.json
+uvx --exclude-newer "1 week" --from git+https://github.com/swc-functional-neuromics/fn-browser fn-browser --config /path/to/experiments.json
 ```
 
 and open http://127.0.0.1:5000/. Add `--refresh` straight after `uvx` to
 get the latest version, and `--port` at the end if port 5000 is taken.
+`--exclude-newer "1 week"` skips dependency releases less than a week old,
+so that a bad or compromised one has time to be noticed first.
 `--config` defaults to `experiments.json` in the current directory.
 
 ### From a clone

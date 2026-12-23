@@ -27,6 +27,11 @@ dev = ["pytest"]
 # Lets the tests import tests.conftest when run as plain `pytest`.
 pythonpath = ["."]
 
+[tool.uv]
+# Only lock releases that have been out for a week, so that a bad or
+# compromised one has time to be noticed first.
+exclude-newer = "1 week"
+
 [tool.setuptools.packages.find]
 include = ["fn_browser*"]
 
