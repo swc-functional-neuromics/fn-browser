@@ -19,31 +19,43 @@ next to the data it describes. The filesystem stays
 authoritative — the app only ever reads from it and writes that one kind
 of file back; there's no database.
 
-## Installation and usage
+## Usage
 
-```
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -e .
-```
-
-Copy `experiments.example.json` to `experiments.json` and point it at
-one or more experiment directories (absolute paths, or relative to
-`experiments.json` itself). Each must be laid out as described in
+Write an `experiments.json` that points at one or more experiment
+directories, each laid out as described in
 [docs/data-layout.md](docs/data-layout.md):
 
-```
-cp experiments.example.json experiments.json
-```
-
-Then run it:
-
-```
-fn-browser
+```json
+{"experiments": [{"path": "example-experiment"}]}
 ```
 
-and open http://127.0.0.1:5000/. `--config`, `--host`, and `--port`
-override the defaults.
+Paths can be absolute, or relative to `experiments.json` itself. With
+relative paths, one file kept beside the data on shared storage works for
+everyone, wherever they have it mounted.
+
+Then, with [uv](https://docs.astral.sh/uv/) installed, run the app without
+installing it:
+
+```
+uvx --from git+https://github.com/swc-functional-neuromics/fn-browser fn-browser --config /path/to/experiments.json
+```
+
+and open http://127.0.0.1:5000/. Add `--refresh` straight after `uvx` to
+get the latest version, and `--port` at the end if port 5000 is taken.
+`--config` defaults to `experiments.json` in the current directory.
+
+### From a clone
+
+```
+git clone https://github.com/swc-functional-neuromics/fn-browser
+cd fn-browser
+cp experiments.example.json experiments.json  # then edit it
+uv run fn-browser
+```
+
+Run the tests with `uv run pytest`.
+
+### Network access
 
 The app has no authentication and makes no attempt to verify where a
 request came from, so saving a verdict is protected only by whether a
