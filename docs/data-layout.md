@@ -71,6 +71,9 @@ subject and session, e.g. `sub-001_ses-001`. The subject folder's extra
   never opened.
 - **Reviewers need write access** to the data type folder, to save the QC
   record there.
+- **QC records get whatever permissions new files normally get** on that
+  storage. If a reviewer's umask makes their files private (`077`), others
+  may not be able to read their verdicts.
 
 ## Ex-vivo HCR images
 
