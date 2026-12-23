@@ -115,7 +115,10 @@ instead (e.g. `example-experiment`, `/path/to/experiment-root`).
 
 - `docs/adr/NNNN-...md`, numbered in the order each decision's
   implementing code landed.
-- Commit an ADR only once the code it describes lands.
+- Commit an ADR only once the code it describes lands. The exception is
+  a Proposed ADR for a convention shared with other tools, which may be
+  committed ahead of its code so it can be agreed; it is numbered when
+  committed.
 - Use the Nygard template (Status, Context, Decision, Consequences) by
   default. The [architecture-decision-record skill][adr-skill] helps
   if you have it installed; it isn't part of this repo.
