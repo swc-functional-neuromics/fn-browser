@@ -15,8 +15,9 @@ instead (e.g. `example-experiment`, `/path/to/experiment-root`).
   and wait to be asked to commit; don't commit unprompted.
 - Branches: one per topic (`security-hardening`, `python-tidy`, ...),
   typically starting from the previous one rather than from `main`.
-  That keeps history linear, so a PR merges with "Rebase and merge"
-  (not the default merge commit) without conflicts.
+  Merge PRs from the bottom of the stack up with a merge commit, not
+  "Rebase and merge": commit IDs stay the same, so the branches above
+  don't need rebasing.
 - One PR per branch. Each PR description says what it adds and why,
   grounded in that branch's actual commits, not a generic summary.
 - Several small, reviewed commits per task rather than one — e.g. bare
