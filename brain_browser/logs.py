@@ -41,6 +41,12 @@ def find_result(text: str) -> str | None:
     return match.group(1).strip() if match else None
 
 
+def run_failed(result: str | None) -> bool:
+    """Whether find_result's answer means the run didn't succeed,
+    including one that never got as far as a result."""
+    return result is None or not result.startswith("SUCCESS")
+
+
 def read_log(path: Path) -> str:
     """The whole log, decoded with errors replaced rather than raised -
     it's only searched and displayed, so a stray bad byte shouldn't stop

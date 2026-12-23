@@ -61,7 +61,13 @@ subject and session, e.g. `sub-001_ses-001`. The subject folder's extra
   stack's own files and the `*.md` notes beside them.
 - **A failed pipeline run still shows.** A stack is listed as soon as any of
   its files exists, so a run that stopped before writing its TIFFs appears
-  with its log, marked "no-output".
+  with its log, marked "pipeline failed". If the stack already has TIFFs,
+  "latest run failed" is shown beside its verdict instead.
+- **Acquisitions without a z-stack are marked "not processed".** This is
+  judged by prefix: a `<prefix>_software-scanimage/` folder with no pipeline
+  output of the same prefix beside it.
+- **Every other file is listed by name and size** on the overview page, but
+  never opened.
 - **Reviewers need write access** to the data type folder, to save the QC
   record there.
 

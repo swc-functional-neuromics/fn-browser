@@ -2,9 +2,11 @@ import tifffile
 import numpy as np
 
 from brain_browser.layout import (
+    FileSummary,
+    ImageKey,
     find_stack,
     list_stacks,
-    unprocessed_sessions,
+    list_subjects,
 )
 from tests.conftest import LOG, PREFIX, QC, SLICES, STACK_DIR, STEM, channel_file
 
@@ -189,37 +191,94 @@ def test_qc_path(experiment_root):
 
 
 def test_find_stack_finds_a_real_one(experiment_root):
-    found = find_stack(experiment_root, *SUB_001)
+    found = find_stack(experiment_root, ImageKey(*SUB_001))
 
     assert found is not None
     assert found.key == SUB_001
 
 
 def test_find_stack_rejects_unknown_and_traversal(experiment_root):
-    assert find_stack(experiment_root, "sub-001_id-A", "ses-001", "anat", "unknown") is None
-    assert find_stack(experiment_root, "..", "ses-001", "anat", STEM) is None
+    assert find_stack(experiment_root, ImageKey("sub-001_id-A", "ses-001", "anat", "unknown")) is None
+    assert find_stack(experiment_root, ImageKey("..", "ses-001", "anat", STEM)) is None
     # A naive implementation building root/"rawdata"/subject/session/datatype
     # would resolve these to real directories.
-    assert find_stack(experiment_root, "sub-001_id-A", "ses-001", "..", STEM) is None
+    assert find_stack(experiment_root, ImageKey("sub-001_id-A", "ses-001", "..", STEM)) is None
     assert (
-        find_stack(experiment_root, "sub-001_id-A", "ses-001", "anat", f"{PREFIX}_software-scanimage")
+        find_stack(experiment_root, ImageKey("sub-001_id-A", "ses-001", "anat", f"{PREFIX}_software-scanimage"))
         is None
     )
 
 
-def test_unprocessed_sessions(experiment_root):
-    assert unprocessed_sessions(experiment_root) == [("sub-003_id-C", "ses-001")]
+def _unprocessed(root):
+    return [p for s in list_subjects(root) for f in s.folders for p in f.unprocessed()]
 
 
-def test_unprocessed_needs_acquisition_files(experiment_root):
-    # A session holding only notes, or some other subfolder, has nothing to
+def test_unprocessed(experiment_root):
+    # A folder holding only notes, or some other subfolder, has nothing to
     # process.
     notes_only = experiment_root / "rawdata/sub-006_id-F/ses-001/anat"
     notes_only.mkdir(parents=True)
     (notes_only / "z-stack parameters.md").write_text("")
     (notes_only / "figures").mkdir()
 
-    assert unprocessed_sessions(experiment_root) == [("sub-003_id-C", "ses-001")]
+    assert _unprocessed(experiment_root) == ["sub-003_ses-001"]
+
+
+def test_unprocessed_is_per_run(tmp_path):
+    folder = tmp_path / "rawdata/sub-001/ses-001/anat"
+    for run in ("run-01", "run-02"):
+        (folder / f"sub-001_ses-001_{run}_software-scanimage").mkdir(parents=True)
+    (folder / "sub-001_ses-001_run-01_data-slices.csv").write_text("")
+
+    assert _unprocessed(tmp_path) == ["sub-001_ses-001_run-02"]
+
+
+def test_list_subjects_includes_those_without_stacks(experiment_root):
+    # sub-004 has no folders at all, only a stray file; "misc" isn't a
+    # subject.
+    subjects = {s.name: s for s in list_subjects(experiment_root)}
+
+    assert list(subjects) == ["sub-001_id-A", "sub-002_id-B", "sub-003_id-C", "sub-004_id-D"]
+    assert [f.datatype for f in subjects["sub-003_id-C"].folders] == ["anat"]
+    assert subjects["sub-003_id-C"].folders[0].stacks == ()
+    assert subjects["sub-004_id-D"].folders == ()
+
+
+def test_stack_entries_leaves_out_other_runs(tmp_path):
+    folder = tmp_path / "rawdata/sub-001/ses-001/anat"
+    folder.mkdir(parents=True)
+    for run in ("run-01", "run-02"):
+        (folder / f"sub-001_ses-001_{run}_data-slices.csv").write_text("")
+        (folder / f"sub-001_ses-001_{run}_data-qc.json").write_text("{}")
+
+    run_01, _ = list_stacks(tmp_path)
+
+    assert {p.name for p in run_01.entries()} == {
+        "sub-001_ses-001_run-01_data-slices.csv",
+        "sub-001_ses-001_run-01_data-qc.json",
+    }
+
+
+def test_other_files(tmp_path):
+    folder = tmp_path / "rawdata/sub-001/ses-001/anat"
+    originals = folder / "sub-001_ses-001_software-scanimage"
+    (originals / "nested").mkdir(parents=True)
+    (originals / "file_00001.tif").write_bytes(b"x" * 100)
+    (originals / "nested/file_00002.tif").write_bytes(b"x" * 20)
+    (originals / "._file_00001.tif").write_bytes(b"x" * 7)
+    (folder / "overview.nd2").write_bytes(b"x" * 5)
+    (folder / ".DS_Store").write_bytes(b"x")
+    # The stack's own files, including an older run's log and the QC record.
+    for name in (channel_file("red"), channel_file("red", ".json"), SLICES, LOG, QC):
+        (folder / name).write_bytes(b"x")
+    (folder / LOG.replace("20261116", "20261115")).write_bytes(b"x")
+
+    [subject] = list_subjects(tmp_path)
+
+    assert subject.folders[0].other_files() == [
+        FileSummary(name="overview.nd2", n_files=1, size=5),
+        FileSummary(name=originals.name + "/", n_files=2, size=120),
+    ]
 
 
 def test_sidecars(experiment_root):

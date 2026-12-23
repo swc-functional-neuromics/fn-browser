@@ -1,4 +1,11 @@
-from brain_browser.logs import Commit, find_commit, find_result, read_log, trim_log
+from brain_browser.logs import (
+    Commit,
+    find_commit,
+    find_result,
+    read_log,
+    run_failed,
+    trim_log,
+)
 
 
 def test_find_commit():
@@ -45,6 +52,13 @@ def test_find_result_error():
 
 def test_find_result_none_when_run_never_finished():
     assert find_result("Registering slice 12 of 350\n") is None
+
+
+def test_run_failed():
+    assert not run_failed("SUCCESS - saved 2 channels (00:05:30)")
+    assert run_failed("FAILED - nothing saved, see messages above (00:00:01)")
+    assert run_failed("ERROR - out of memory (00:01:00)")
+    assert run_failed(None)
 
 
 def test_trim_log_truncates():

@@ -1,5 +1,4 @@
 import subprocess
-from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -27,17 +26,48 @@ from brain_browser.imaging import (
     slice_png,
     stack_info,
 )
-from brain_browser.layout import Stack, find_stack, list_stacks
-from brain_browser.logs import Commit, find_commit, find_result, read_log, trim_log
+from brain_browser.layout import (
+    FileSummary,
+    ImageKey,
+    Stack,
+    find_stack,
+    list_stacks,
+    list_subjects,
+)
+from brain_browser.logs import (
+    Commit,
+    find_commit,
+    find_result,
+    read_log,
+    run_failed,
+    trim_log,
+)
 from brain_browser.metadata import MetadataError, read_slice_table, read_stack_metadata
 from brain_browser.plot import registration_plot
-from brain_browser.qc import STATUSES, VERDICTS, QCReadError, QCRecord, read_qc, status, write_qc
+from brain_browser.qc import VERDICTS, QCReadError, QCRecord, read_qc, status, write_qc
+
+# Shown on the overview page in place of a QC status, for a stack with no
+# images because its run failed.
+PIPELINE_FAILED = "pipeline failed"
 
 
-def stack_url(exp: str, d: Stack) -> str:
-    """The URL this app links to for one stack's own review page."""
-    segments = (exp, d.subject, d.session, d.datatype, d.name)
-    return "/e/" + "/".join(quote(s, safe="") for s in segments) + "/"
+def image_url(exp: str, key: ImageKey) -> str:
+    """The URL of one item's review page, shaped like its location under
+    rawdata/."""
+    return "/e/" + "/".join(quote(part, safe="") for part in (exp, *key)) + "/"
+
+
+def open_folder_url(exp: str, subject: str) -> str:
+    """Where a page's "Open folder" button posts to: it opens the whole
+    subject's folder, whichever page it's on."""
+    return f"/e/{quote(exp, safe='')}/{quote(subject, safe='')}/open-folder"
+
+
+def _run_label(item: Stack) -> str:
+    """What the item's file names add to its subject and session, e.g.
+    "run-02", or "" when they add nothing."""
+    folders = item.subject.split("_") + item.session.split("_")
+    return "_".join(part for part in item.prefix.split("_") if part not in folders)
 
 
 def _render_sidecar(path: Path) -> str:
@@ -93,20 +123,90 @@ class ChannelInfo:
 
 @dataclass
 class StackRow:
-    """One row of the overview page - the table and grid views both
-    iterate the same list of these."""
+    """One z-stack on the overview page."""
 
     stack: Stack
     url: str
     status: str
+    latest_run_failed: bool
     notes: str
     commit: Commit | None
     thumb_url: str | None
+
+
+@dataclass
+class FolderRow:
+    """One <datatype> folder within a subject's details."""
+
+    session: str
+    datatype: str
+    stacks: list[StackRow]
+    unprocessed: list[str]
+    others: list[FileSummary]
+
+
+@dataclass
+class SubjectRow:
+    """One subject on the overview page."""
+
+    name: str
     open_folder_url: str
+    folders: list[FolderRow]
+
+
+def _file_size(n_bytes: int) -> str:
+    """In powers of 1000, as Finder shows it, e.g. "4.7 GB"."""
+    if n_bytes >= 1e9:
+        return f"{n_bytes / 1e9:.1f} GB"
+    elif n_bytes >= 1e6:
+        return f"{n_bytes / 1e6:.1f} MB"
+    elif n_bytes >= 1e3:
+        return f"{n_bytes / 1e3:.1f} kB"
+    else:
+        return f"{n_bytes} bytes"
+
+
+def _stack_row(exp: str, stack: Stack) -> StackRow:
+    # status() and this both read the QC record separately - two reads per
+    # stack (and, on a corrupt file, status() raises nothing while this
+    # does, so the stack still renders with empty notes). Fine at this
+    # app's expected scale (dozens of stacks per experiment root).
+    try:
+        notes = read_qc(stack.qc_path()).notes
+    except QCReadError:
+        notes = ""
+
+    label = str(status(stack))
+    commit = None
+    failed = False
+    if (log_path := stack.log_path()) is not None:
+        log = read_log(log_path)
+        commit = find_commit(log)
+        failed = run_failed(find_result(log))
+
+    url = image_url(exp, stack.key)
+    first_channel = next(iter(stack.channels()), None)
+    # With images present, a failed run is shown beside the verdict, not
+    # instead of it: the pipeline refuses to overwrite existing outputs and
+    # logs that as a failure, which leaves the images and their verdict valid.
+    if failed and first_channel is None:
+        label, failed = PIPELINE_FAILED, False
+    return StackRow(
+        stack=stack,
+        url=url,
+        status=label,
+        latest_run_failed=failed,
+        notes=notes,
+        commit=commit,
+        thumb_url=(
+            f"{url}thumb/{quote(first_channel, safe='')}.png" if first_channel else None
+        ),
+    )
 
 
 def create_app(config_path: Path) -> Flask:
     app = Flask(__name__)
+    app.add_template_filter(_file_size, "file_size")
     app.config["EXPERIMENTS"] = {e.name: e for e in load_config(config_path)}
 
     @app.context_processor
@@ -125,9 +225,7 @@ def create_app(config_path: Path) -> Flask:
         segments, so the 404 behavior only has to be right in one
         place."""
         experiment = _get_available_experiment(exp)
-        stack = find_stack(
-            experiment.path, subject, session, datatype, name
-        )
+        stack = find_stack(experiment.path, ImageKey(subject, session, datatype, name))
         if stack is None:
             abort(404)
         return experiment, stack
@@ -146,62 +244,40 @@ def create_app(config_path: Path) -> Flask:
     def overview(exp):
         experiment = _get_available_experiment(exp)
 
-        view = request.args.get("view", "table")
-        stacks = list_stacks(experiment.path)
-
-        rows = []
-        status_counts = Counter()
-        for d in stacks:
-            # status() and this both read the QC record separately - two reads
-            # per row (and, on a corrupt file, status() raises nothing
-            # while this does, so the row still renders with empty
-            # notes). Fine at this app's expected scale (dozens of
-            # stacks per experiment root); revisit if this page's
-            # read volume ever actually matters.
-            d_status = status(d)
-            status_counts[d_status] += 1
-
-            try:
-                notes = read_qc(d.qc_path()).notes
-            except QCReadError:
-                notes = ""
-
-            log_path = d.log_path()
-            commit = find_commit(read_log(log_path)) if log_path else None
-
-            channels = d.channels()
-            first_channel = next(iter(channels), None)
-            url = stack_url(exp, d)
-
-            rows.append(
-                StackRow(
-                    stack=d,
-                    url=url,
-                    status=d_status,
-                    notes=notes[:80],
-                    commit=commit,
-                    thumb_url=(
-                        f"{url}thumb/{quote(first_channel, safe='')}.png"
-                        if first_channel
-                        else None
-                    ),
-                    open_folder_url=f"{url}open-folder",
-                )
+        subjects = [
+            SubjectRow(
+                name=subject.name,
+                open_folder_url=open_folder_url(exp, subject.name),
+                folders=[
+                    FolderRow(
+                        session=folder.session,
+                        datatype=folder.datatype,
+                        stacks=[_stack_row(exp, s) for s in folder.stacks],
+                        unprocessed=folder.unprocessed(),
+                        others=folder.other_files(),
+                    )
+                    for folder in subject.folders
+                ],
             )
+            for subject in list_subjects(experiment.path)
+        ]
+        return render_template("overview.html", subjects=subjects)
 
-        return render_template(
-            "overview.html",
-            exp=exp,
-            view=view,
-            rows=rows,
-            # A plain Counter iterates in whatever order statuses were
-            # first encountered walking `stacks`, which varies run
-            # to run - listing in a fixed order instead so the summary
-            # line doesn't shuffle around.
-            status_counts=[
-                (s, status_counts[s]) for s in STATUSES if status_counts[s]
-            ],
+    @app.route("/e/<exp>/<subject>/open-folder", methods=["POST"])
+    def open_folder(exp, subject):
+        """Opens the subject's folder in Finder using `open`
+        (this is macOS only for now; Linux/Windows equivalents to be
+        added when we are in a position to test them)."""
+        experiment = _get_available_experiment(exp)
+        # Matched against the listing rather than joined onto the path, so
+        # a value like ".." can't reach outside rawdata/.
+        path = next(
+            (s.path for s in list_subjects(experiment.path) if s.name == subject), None
         )
+        if path is None:
+            abort(404)
+        subprocess.run(["open", str(path)])
+        return Response(status=204)
 
     # Every route below operates on one stack, addressed by the
     # same five URL segments - grouped under one Blueprint so that
@@ -233,14 +309,14 @@ def create_app(config_path: Path) -> Flask:
         experiment, stack = _get_stack(
             exp, subject, session, datatype, name
         )
-        review_url = stack_url(exp, stack)
+        review_url = image_url(exp, stack.key)
 
         stacks = list_stacks(experiment.path)
         keys = [d.key for d in stacks]
         idx = keys.index(stack.key)
-        prev_url = stack_url(exp, stacks[idx - 1]) if idx > 0 else None
+        prev_url = image_url(exp, stacks[idx - 1].key) if idx > 0 else None
         next_url = (
-            stack_url(exp, stacks[idx + 1])
+            image_url(exp, stacks[idx + 1].key)
             if idx < len(stacks) - 1
             else None
         )
@@ -293,12 +369,10 @@ def create_app(config_path: Path) -> Flask:
             full_text = read_log(log_path)
             commit, result = find_commit(full_text), find_result(full_text)
             log_text = trim_log(full_text)
-        # A newer run that failed (or never finished) may have left the
-        # folder's outputs from an older run, or only partly overwritten,
-        # so nothing else on the page can be trusted to match this log.
-        run_failed = log_path is not None and (
-            result is None or not result.startswith("SUCCESS")
-        )
+        # A newer run that failed (or never finished) may have left an older
+        # run's outputs, or incomplete ones, so the rest of the page may not
+        # match this log.
+        latest_run_failed = log_path is not None and run_failed(result)
 
         try:
             record = read_qc(stack.qc_path())
@@ -310,7 +384,9 @@ def create_app(config_path: Path) -> Flask:
         return render_template(
             "review.html",
             stack=stack,
+            run_label=_run_label(stack),
             review_url=review_url,
+            open_folder_url=open_folder_url(exp, stack.subject),
             prev_url=prev_url,
             next_url=next_url,
             channel_info=channel_info,
@@ -322,7 +398,7 @@ def create_app(config_path: Path) -> Flask:
             slice_table_problem=slice_table_problem,
             commit=commit,
             result=result,
-            run_failed=run_failed,
+            run_failed=latest_run_failed,
             log_text=log_text,
             record=record,
             updated_display=_format_timestamp(record.updated) if record.updated else "never",
@@ -387,15 +463,6 @@ def create_app(config_path: Path) -> Flask:
         low, high = contrast_range(arr)
         return jsonify(low=round(low), high=round(high))
 
-    @stack_bp.route("/open-folder", methods=["POST"])
-    def open_folder(exp, subject, session, datatype, name):
-        """Opens the stack's folder in Finder using `open`
-        (this is macOS only for now; Linux/Windows equivalents to be
-        added when we are in a position to test them)."""
-        _, stack = _get_stack(exp, subject, session, datatype, name)
-        subprocess.run(["open", str(stack.path)])
-        return Response(status=204)
-
     @stack_bp.route("/qc", methods=["POST"])
     def save_qc(exp, subject, session, datatype, name):
         _, stack = _get_stack(exp, subject, session, datatype, name)
@@ -417,7 +484,7 @@ def create_app(config_path: Path) -> Flask:
         except ValueError:
             abort(400)
 
-        return redirect(stack_url(exp, stack), code=303)
+        return redirect(image_url(exp, stack.key), code=303)
 
     app.register_blueprint(stack_bp)
 

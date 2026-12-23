@@ -1,68 +1,92 @@
 {% extends "base.html" %}
-{% from "_icons.html" import folder_icon %}
+{% from "_macros.html" import ZSTACK, badge, folder_button %}
+{% macro plural(num, noun) %}{{ num }} {{ noun }}{{ "" if num == 1 else "s" }}{% endmacro %}
+{% macro stack_badges(row) %}{{ badge(row.status) }}{% if row.latest_run_failed %} {{ badge("latest run failed") }}{% endif %}{% endmacro %}
 {% block content %}
-  <p class="summary">
-    {{ rows|length }} stack{{ "" if rows|length == 1 else "s" }}
-    {%- if status_counts %}:
-      {% for s, count in status_counts -%}
-        {{ count }} {{ s }}{{ ", " if not loop.last else "" }}
-      {%- endfor -%}
-    {% endif %}
-  </p>
+  <p class="summary">{{ plural(subjects|length, "subject") }}</p>
 
-  <p class="view-toggle">
-    <a href="?view=table">table</a> | <a href="?view=grid">grid</a>
-  </p>
-
-  {% if view == "grid" %}
-    <div class="grid">
-      {% for row in rows %}
-        <div class="card">
-          {% if row.thumb_url %}
-            <a href="{{ row.url }}">
-              <img src="{{ row.thumb_url }}"
-                   alt="{{ row.stack.name }} thumbnail"
-                   onerror="this.outerHTML='preview unavailable'">
-            </a>
-          {% endif %}
-          <div class="subject">{{ row.stack.subject }}</div>
-          <div class="status">{{ row.status }}</div>
-          <form method="post" action="{{ row.open_folder_url }}">
-            <button type="submit" class="open-folder" title="Open folder" aria-label="Open folder">{{ folder_icon() }}</button>
-          </form>
-        </div>
-      {% endfor %}
+  <div class="subjects">
+    <div class="subject-columns subject-header">
+      <span>Subject</span>
+      <span>{{ ZSTACK }}</span>
     </div>
-  {% else %}
-    <table>
-      <tr>
-        <th>Subject</th>
-        <th>Session</th>
-        <th>Stack</th>
-        <th>Status</th>
-        <th>Notes</th>
-        <th>Commit</th>
-        <th></th>
-      </tr>
-      {% for row in rows %}
-        <tr>
-          <td>{{ row.stack.subject }}</td>
-          <td>{{ row.stack.session }}</td>
-          <td>
-            <a href="{{ row.url }}">
-              {{ row.stack.datatype }}/{{ row.stack.name }}
-            </a>
-          </td>
-          <td>{{ row.status }}</td>
-          <td>{{ row.notes }}</td>
-          <td>{% if row.commit %}{{ row.commit.hash[:7] }}{% if row.commit.uncommitted_changes %} + uncommitted{% endif %}{% endif %}</td>
-          <td>
-            <form method="post" action="{{ row.open_folder_url }}">
-              <button type="submit" class="open-folder" title="Open folder" aria-label="Open folder">{{ folder_icon() }}</button>
-            </form>
-          </td>
-        </tr>
-      {% endfor %}
-    </table>
-  {% endif %}
+    {% for subject in subjects %}
+      <details class="subject">
+        <summary class="subject-columns">
+          <span>
+            <span class="subject-name">{{ subject.name }}</span>
+            {{ folder_button(subject.open_folder_url) }}
+          </span>
+          <span>
+            {% for folder in subject.folders if folder.stacks or folder.unprocessed %}
+              <span class="session-status">
+                {{ folder.session }}
+                {% for row in folder.stacks %}
+                  <a href="{{ row.url }}" title="Review {{ row.stack.name }}">{{ stack_badges(row) }}</a>
+                {% endfor %}
+                {% for prefix in folder.unprocessed %}
+                  <span title="{{ prefix }}">{{ badge("not processed") }}</span>
+                {% endfor %}
+              </span>
+            {% else %}
+              <span class="none">none</span>
+            {% endfor %}
+          </span>
+        </summary>
+
+        <div class="subject-details">
+          {% for session, folders in subject.folders|groupby("session") %}
+            <section class="session">
+              <h2>
+                {{ session }}
+                {% if folders|selectattr("stacks")|list or folders|selectattr("unprocessed")|list %}&middot; {{ ZSTACK }}{% endif %}
+              </h2>
+              {% for folder in folders %}
+                {% for row in folder.stacks %}
+                  <div class="stack">
+                    {% if row.thumb_url %}
+                      {# lazy: a closed subject's thumbnails aren't fetched until
+                         it's opened, as each one means reading through a stack. #}
+                      <img src="{{ row.thumb_url }}" loading="lazy" width="96" height="96"
+                           alt="{{ row.stack.name }} thumbnail"
+                           onerror="this.outerHTML='preview unavailable'">
+                    {% endif %}
+                    <div>
+                      <a href="{{ row.url }}">{{ row.stack.name }}</a> {{ stack_badges(row) }}
+                      {% if row.commit %}
+                        <div class="commit">Commit: {{ row.commit.hash[:7] }}{% if row.commit.uncommitted_changes %} + uncommitted{% endif %}</div>
+                      {% endif %}
+                      {% if row.notes %}<div class="notes">{{ row.notes }}</div>{% endif %}
+                    </div>
+                  </div>
+                {% endfor %}
+                {% for prefix in folder.unprocessed %}
+                  <p>{{ prefix }}: acquired, but no z-stack yet {{ badge("not processed") }}</p>
+                {% endfor %}
+                {% if folder.others %}
+                  <details class="other-files">
+                    <summary>
+                      {{ folder.datatype }}: {{ plural(folder.others|sum(attribute="n_files"), "other file" if folder.stacks else "file") }},
+                      {{ folder.others|sum(attribute="size")|file_size }}
+                    </summary>
+                    <table>
+                      {% for f in folder.others %}
+                        <tr>
+                          <td>{{ f.name }}</td>
+                          <td>{% if f.name.endswith("/") %}{{ plural(f.n_files, "file") }}{% endif %}</td>
+                          <td>{{ f.size|file_size }}</td>
+                        </tr>
+                      {% endfor %}
+                    </table>
+                  </details>
+                {% endif %}
+              {% endfor %}
+            </section>
+          {% else %}
+            <p>No data yet.</p>
+          {% endfor %}
+        </div>
+      </details>
+    {% endfor %}
+  </div>
 {% endblock %}

@@ -155,8 +155,8 @@ def experiment_root(tmp_path: Path) -> Path:
         parents=True
     )
 
-    # A plain file where a <session> folder would be — unprocessed_sessions
-    # must only count directories.
+    # A plain file where a <session> folder would be — only directories
+    # count, so this subject has no data.
     (root / "rawdata/sub-004_id-D").mkdir(parents=True)
     (root / "rawdata/sub-004_id-D/ses-001").write_bytes(b"")
 
