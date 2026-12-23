@@ -1,7 +1,7 @@
 import tifffile
 import numpy as np
 
-from brain_browser.layout import (
+from fn_browser.layout import (
     FileSummary,
     ImageKey,
     find_hcr,

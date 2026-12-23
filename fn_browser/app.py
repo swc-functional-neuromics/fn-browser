@@ -20,15 +20,15 @@ from flask import (
 )
 from werkzeug.routing import BaseConverter
 
-from brain_browser.config import Experiment, load_config
-from brain_browser.imaging import (
+from fn_browser.config import Experiment, load_config
+from fn_browser.imaging import (
     UnsupportedStack,
     contrast_range,
     read_slice,
     slice_png,
     stack_info,
 )
-from brain_browser.layout import (
+from fn_browser.layout import (
     HCR_SUFFIX,
     STACK_SUFFIX,
     FileSummary,
@@ -41,7 +41,7 @@ from brain_browser.layout import (
     list_stacks,
     list_subjects,
 )
-from brain_browser.logs import (
+from fn_browser.logs import (
     Commit,
     find_commit,
     find_result,
@@ -49,9 +49,9 @@ from brain_browser.logs import (
     run_failed,
     trim_log,
 )
-from brain_browser.metadata import MetadataError, read_slice_table, read_stack_metadata
-from brain_browser.plot import registration_plot
-from brain_browser.qc import (
+from fn_browser.metadata import MetadataError, read_slice_table, read_stack_metadata
+from fn_browser.plot import registration_plot
+from fn_browser.qc import (
     VERDICTS,
     QCReadError,
     QCRecord,

@@ -7,8 +7,8 @@ import pytest
 import tifffile
 from PIL import Image
 
-from brain_browser import imaging
-from brain_browser.imaging import (
+from fn_browser import imaging
+from fn_browser.imaging import (
     StackInfo,
     UnsupportedStack,
     auto_contrast,

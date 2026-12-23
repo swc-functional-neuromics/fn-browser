@@ -1,8 +1,8 @@
 import math
 import re
 
-from brain_browser.metadata import SliceTable
-from brain_browser.plot import registration_plot
+from fn_browser.metadata import SliceTable
+from fn_browser.plot import registration_plot
 
 
 def _table(n=5, **overrides):

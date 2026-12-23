@@ -3,7 +3,7 @@ import math
 
 import pytest
 
-from brain_browser.metadata import (
+from fn_browser.metadata import (
     MetadataError,
     read_slice_table,
     read_stack_metadata,

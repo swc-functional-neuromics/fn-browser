@@ -6,7 +6,7 @@ Accepted — 2026-10-23
 
 ## Context
 
-brain-browser reviews derivative data (currently z-stacks, more derivative
+fn-browser reviews derivative data (currently z-stacks, more derivative
 types expected later) and needs to record a human reviewer's verdict
 (good/bad, see ADR 0007) and free-text notes for each derivative folder.
 
@@ -48,7 +48,7 @@ this one JSON shape.
   `qc.json` gracefully (default record if missing, a distinct
   "qc-unreadable" status if corrupt, and preserving unknown hand-added
   keys on write) — this pushes a small amount of extra robustness code into
-  `brain_browser/qc.py` that a real database would have handled for free.
+  `fn_browser/qc.py` that a real database would have handled for free.
 - Writes must guard against partial/interrupted writes on shared storage
   (temp file + `os.replace`), since there's no transaction log to recover
   from a half-written file.

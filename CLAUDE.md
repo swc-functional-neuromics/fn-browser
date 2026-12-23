@@ -1,4 +1,4 @@
-# Working on brain-browser
+# Working on fn-browser
 
 ## No real experiment names or local paths in git
 

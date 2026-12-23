@@ -3,9 +3,9 @@ import os
 
 import pytest
 
-from brain_browser.layout import list_stacks
+from fn_browser.layout import list_stacks
 from tests.conftest import STEM
-from brain_browser.qc import (
+from fn_browser.qc import (
     VERDICTS,
     InvalidFieldError,
     QCReadError,

@@ -3,7 +3,7 @@ requires = ["setuptools>=77.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "brain-browser"
+name = "functional-neuromics-browser"
 version = "0.1.0"
 license = "BSD-3-Clause"
 license-files = ["LICENSE"]
@@ -17,11 +17,14 @@ dependencies = [
     "nh3",
 ]
 
+[project.scripts]
+fn-browser = "fn_browser.__main__:main"
+
 [project.optional-dependencies]
 dev = ["pytest"]
 
 [tool.setuptools.packages.find]
-include = ["brain_browser*"]
+include = ["fn_browser*"]
 
 [tool.setuptools.package-data]
-brain_browser = ["templates/*", "static/*"]
+fn_browser = ["templates/*", "static/*"]

@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from enum import StrEnum
 from pathlib import Path
 
-from brain_browser.layout import Stack
+from fn_browser.layout import Stack
 
 
 class Verdict(StrEnum):

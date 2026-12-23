@@ -24,7 +24,7 @@ the whole plot to fit the page."""
 import math
 from dataclasses import dataclass
 
-from brain_browser.metadata import SliceTable
+from fn_browser.metadata import SliceTable
 
 _WIDTH = 700
 _LEFT = 46  # room for the y-axis labels

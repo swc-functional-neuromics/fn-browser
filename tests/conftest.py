@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 import tifffile
 
-from brain_browser.app import create_app
+from fn_browser.app import create_app
 
 
 # Shaped like the pipeline's real <channel>.json output (values from a

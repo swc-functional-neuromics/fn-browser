@@ -5,7 +5,7 @@
 Proposed — 2026-12-21
 
 A convention for every tool in this project that records something about a
-data file (the z-stack pipeline, brain-browser, an image-registration tool),
+data file (the z-stack pipeline, fn-browser, an image-registration tool),
 recorded here because this is the only one of those repos that keeps
 decision records so far. To be agreed with the developers of the other tools
 before it is accepted.
@@ -18,7 +18,7 @@ under them:
 - a QC record judges one z-stack;
 - a registration tool stores transforms between images, fitted to copies
   of those images, with nothing recording which file each copy came from;
-- brain-browser will hand items over to other tools, e.g. a button that
+- fn-browser will hand items over to other tools, e.g. a button that
   opens an image in the registration tool, and the hosted viewer will show
   other people's records.
 
@@ -47,7 +47,7 @@ to the experiment's root folder,** in NeuroBlueprint form, e.g.
 `rawdata/sub-001_id-abc/ses-001/anat/sub-001_ses-001_data-zstack_channel-green.tiff`.
 Each machine resolves that against its own configured root. No shared
 record stores an absolute path. The experiment's name is its root folder's
-name, which is what brain-browser's config uses by default, so the name means
+name, which is what fn-browser's config uses by default, so the name means
 the same experiment on every machine.
 
 **A version of a pipeline output is identified by a run ID:** the start time
@@ -86,7 +86,7 @@ to their versions is left open until one is needed.
 - Checking a version costs one small JSON read, not a pass over the file,
   and the run ID leads straight to the run's log.
 - Each experiment needs the same name in everyone's config. Giving it a
-  different name breaks shared identifiers, so brain-browser should warn when
+  different name breaks shared identifiers, so fn-browser should warn when
   a configured name differs from the folder's name.
 - Renaming or moving a file changes its identity. NeuroBlueprint names are
   meant to be stable, so this should be rare. When it happens, the records
@@ -99,4 +99,4 @@ to their versions is left open until one is needed.
   batch runner would need a longer ID.
 - Follow-on changes: the QC record gains a field for the run ID, which ADR 0006's
   record shape doesn't have; the registration tool's records follow an
-  agreed shape; brain-browser's layout code reads the run ID from sidecars.
+  agreed shape; fn-browser's layout code reads the run ID from sidecars.
